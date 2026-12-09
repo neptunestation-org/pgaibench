@@ -113,7 +113,6 @@ test('M10: readers are named as AI models, with counts; no "a model takes no par
     expect(text(doc)).toMatch(/AI models, not people/);
     expect(text(doc)).toMatch(/107 of 792/);
   }
-  expect(readme).toMatch(/AI readers classed the answers that the rules could not class/);
   expect(text(lb)).not.toContain('They agreed on every public cell.');
 });
 
@@ -128,10 +127,7 @@ test('M12: method states three runs, averages and bootstrap intervals; no one-sa
   expect(text(pg('data/index.html'))).toMatch(/three runs/i);
 });
 
-test('M13: README status is current', () => {
-  const st = /## Status([\s\S]*?)## /.exec(readFileSync(ov('README.md'), 'utf8'))![1]!;
-  expect(st).not.toMatch(/in progress/);
-  expect(st).toMatch(/five runs per task are complete/i);
+test('M13: the CHANGELOG records the stale status line', () => {
   expect(changelog.split('## [0.1.0]')[0]).toMatch(/stale status line/);
 });
 

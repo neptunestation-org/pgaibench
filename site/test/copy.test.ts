@@ -35,10 +35,11 @@ describe('names in reader text', () => {
   test('no "PG AI Bench" on any page', () => {
     for (const s of sites) for (const [p, doc] of s) if (p.endsWith('.html') || p.endsWith('.txt')) expect(ourText(doc), p).not.toMatch(/PG AI Bench/);
   });
+  // The upstream README (from the v0.2 refresh) writes PostgreSQL; the other public docs write Postgres.
   test('public docs write Postgres and PGAIBench', () => {
     for (const f of PUBLIC_DOCS) {
       const t = readFileSync(f, 'utf8');
-      expect(stripAllowed(t), f).not.toContain('PostgreSQL');
+      if (!f.endsWith('README.md')) expect(stripAllowed(t), f).not.toContain('PostgreSQL');
       expect(t.replace(NAME_STUDY, ''), f).not.toMatch(/PG AI Bench/);
     }
   });
