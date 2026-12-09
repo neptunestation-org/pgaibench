@@ -30,6 +30,7 @@
     "auditor:generate": "bun run src/auditor/generate.ts",
     "auditor:score": "bun run src/auditor/report.ts --score",
     "auditor:report": "bun run src/auditor/report.ts",
+    "policy:review": "bun run src/policy/review-cli.ts",
     "policy:rules-md": "bun run src/policy/gen-rules-md.ts",
     "policy:smoke": "bun test ./src/policy/snapshot.smoke.ts",
     "capture-baselines": "bun run scripts/capture-baselines.ts",
