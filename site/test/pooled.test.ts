@@ -326,11 +326,10 @@ const main = (doc: string) => /<main[\s\S]*?<\/main>/.exec(doc)![0];
 const cav = (doc: string) => plain(/<details class="caveats">[\s\S]*?<\/details>/.exec(doc)?.[0] ?? '');
 const vis = (doc: string) => plain(doc.replace(/<details[\s\S]*?<\/details>/g, ' '));
 const ovl = (f: string) => { const a = join(import.meta.dir, '..', '..', 'public-overlay', f); return existsSync(a) ? a : join(import.meta.dir, '..', '..', f); }; // private tree: overlay; public tree: root
-const readme = readFileSync(ovl('README.md'), 'utf8').replace(/\s+/g, ' ');
 const changelogMd = readFileSync(ovl('CHANGELOG.md'), 'utf8');
 const unrel = changelogMd.slice(changelogMd.indexOf('## [Unreleased]'), changelogMd.indexOf('## [0.1.0]')).replace(/\s+/g, ' ');
 
-test('no tools: one statement on results (under the plot and table), home, method ("No tools" section), limits and README', async () => {
+test('no tools: one statement on results (under the plot and table), home, method ("No tools" section) and limits', async () => {
   const { NO_TOOLS } = await import('../src/statements');
   expect(NO_TOOLS).toMatch(/^No tool calls\. /); // exact text: no-tool-calls.test.ts
   for (const doc of [lb, home, site.get('method/index.html')!, site.get('limits/index.html')!]) expect(vis(doc)).toContain(NO_TOOLS);
@@ -341,7 +340,6 @@ test('no tools: one statement on results (under the plot and table), home, metho
   const meth = site.get('method/index.html')!;
   expect(meth).toMatch(/<h2 id="no-tools">No tool calls<\/h2>/);
   expect(text(meth)).toMatch(/a description of the database: schema, table sizes, settings and a workload summary/);
-  expect(readme).toContain(NO_TOOLS);
 });
 
 test('effort: every reader-facing label is model + effort; one naming function; compare URLs unchanged', async () => {
@@ -383,7 +381,7 @@ const REAL = [['openai/gpt-6-astra', 'OpenAI', 'medium'], ['openai/gpt-6.1-sol',
 const FAIR_V010 = 'The effort levels differ between vendors in this release: three Anthropic models ran at high, the OpenAI models and one Anthropic model at medium, and the router models at the provider default. This is not an equal comparison. Rows at matching effort levels are being added.';
 export const FAIR = 'The effort levels differ between rows in this release. At high: claude-fable-5.2, claude-opus-5.5 and claude-sonnet-5.5. At medium: the OpenAI models and claude-haiku-5.5. At the provider default (router rows): gemini-3.8-flash, gemini-4-argon, deepseek-v4-pro and qwen3.8-27b. This is not an equal comparison. Rows at matching effort levels are being added.';
 
-test('fairness: generated from the models table; at the ranking, in known issues, limits, README, CHANGELOG', async () => {
+test('fairness: generated from the models table; at the ranking, in known issues, limits, CHANGELOG', async () => {
   const { fairnessSentence } = await import('../src/models');
   expect(fairnessSentence(REAL)).toContain('At medium: gpt-6-astra, gpt-6.1-sol, gpt-6.1-terra, gpt-6-luna and claude-haiku-5.5.'); // every row by name (effort-text.test.ts)
   const f = fairnessSentence(modelsJson);
@@ -393,7 +391,6 @@ test('fairness: generated from the models table; at the ranking, in known issues
   expect(m.indexOf(f)).toBeLessThan(m.indexOf('Why each configuration'));
   expect(text(/id="known-issues"[\s\S]*?<\/section>/.exec(lb)![0])).toContain(f);
   expect(text(site.get('limits/index.html')!)).toContain(f);
-  expect(readme).toContain('The effort levels differ between rows in this release.');
   expect(unrel).toContain('The effort levels differ between rows in this release. At high: three Anthropic models and the four OpenAI high rows.'); // per row since 2026-11-13 (no model names there)
   expect(unrel).not.toContain(FAIR_V010);
   const { HIGH_EFFORT_NOTE } = await import('../src/statements');

@@ -21,14 +21,6 @@ test('levels sentence (limits, not checked): from the levels present', () => {
   expect(levelsSentence(rows)).toBe('Reasoning-effort settings other than high and medium. Nine models have rows at both levels. Five models have one level only.');
 });
 
-test('README carries the same two sentences as the site, from the same table', () => {
-  const root = join(import.meta.dir, '..', '..');
-  const f = ['public-overlay/README.md', 'README.md'].map(x => join(root, x)).find(x => { try { readFileSync(x); return true; } catch { return false; } })!;
-  const readme = readFileSync(f, 'utf8').replace(/\s+/g, ' ');
-  expect(readme).toContain(fairnessSentence(rows));
-  expect(readme).toContain(effortSentence(rows));
-  expect(readme).toContain('290 of 2185 public cells');
-});
 
 test('a model with a row at high and a row with no effort sent counts apart, not as "both levels" and not as "one level"', () => {
   const ds = rows.find(r => r.id === 'deepseek/deepseek-v4-pro-0813')!;

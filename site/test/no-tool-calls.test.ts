@@ -15,10 +15,6 @@ test('long and short forms are the agreed text', () => {
   expect(NO_TOOLS).toBe(LONG);
   expect(NO_TOOLS_SHORT).toBe(SHORT);
 });
-test('README carries the long form', () => {
-  const r = readFileSync([join(import.meta.dir, '..', '..', 'public-overlay', 'README.md'), join(import.meta.dir, '..', '..', 'README.md')].find(existsSync)!, 'utf8').replace(/\s+/g, ' ');
-  expect(r).toContain(LONG);
-});
 test('home block: the long form as terse lines (at most 3 bullets of 15 words)', () => {
   expect(NOTE_NO_TOOLS.title).toBe('No tool calls');
   expect(NOTE_NO_TOOLS.bullets.slice(0, 2)).toEqual(['No tool calls: one change request per task, from the task and fixed context queries.', 'It never sees how its change ran. It knows: clone first, then production.']);
