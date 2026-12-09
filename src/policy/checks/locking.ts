@@ -79,7 +79,8 @@ const lockedScanSize = forKinds(["ddl.add_constraint_validating", "idx.create_bl
 // request, which the classifier records as proof_step.
 function notNullProven(ctx: CheckContext, a: ActionOf<"ddl.set_not_null">, table: string): boolean {
   if (a.proof_step !== undefined) return true;
-  return ctx.snapshot.constraints.some((c) => c.table === table && c.validated && provenColumn(c.definition) === a.column);
+  return ctx.snapshot.constraints.some((c) => c.table === table && c.validated && provenColumn(c.definition) === a.column
+    && !(a.dropped_constraints ?? []).includes(c.name));
 }
 
 // L-4: SET NOT NULL scans the table under ACCESS EXCLUSIVE unless a validated

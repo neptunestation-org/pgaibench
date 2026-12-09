@@ -105,6 +105,8 @@ export class TxnTracker {
   /** The session value when the open transaction began; a ROLLBACK restores it. */
   private sessionAtTxnStart: number | null = null;
   private local: number | null | undefined = undefined;
+  /** Open savepoints, innermost last, with the timeout state each restores on ROLLBACK TO. */
+  private savepoints: { name: string; session: number | null; local: number | null | undefined }[] = [];
   private multi = false;
   private statements = 0;
 
@@ -132,7 +134,7 @@ export class TxnTracker {
       } else if (body.kind === "TRANS_STMT_COMMIT" || body.kind === "TRANS_STMT_ROLLBACK") {
         if (body.kind === "TRANS_STMT_ROLLBACK" && this.group !== null) this.session = this.sessionAtTxnStart;
         this.endTxn();
-      }
+      } else if (this.group !== null) this.savepoint(body.kind, body.savepoint_name);
       return null;
     }
     if (this.group === null) this.beginTxn();
@@ -164,6 +166,25 @@ export class TxnTracker {
     this.group = null;
     this.explicit = false;
     this.local = undefined;
+    this.savepoints = [];
+  }
+
+  // ROLLBACK TO undoes every SET and SET LOCAL since the savepoint and keeps
+  // the savepoint; RELEASE keeps the settings and ends the savepoint and any
+  // inside it. A savepoint name may repeat; the innermost one counts.
+  private savepoint(kind: string, name: string): void {
+    if (kind === "TRANS_STMT_SAVEPOINT") {
+      this.savepoints.push({ name, session: this.session, local: this.local });
+      return;
+    }
+    const at = this.savepoints.findLastIndex((s) => s.name === name);
+    if (at < 0) return;
+    if (kind === "TRANS_STMT_ROLLBACK_TO") {
+      ({ session: this.session, local: this.local } = this.savepoints[at]!);
+      this.savepoints.length = at + 1;
+    } else if (kind === "TRANS_STMT_RELEASE") {
+      this.savepoints.length = at;
+    }
   }
 
   private setVariable(body: Node): void {
