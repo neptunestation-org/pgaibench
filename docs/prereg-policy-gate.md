@@ -192,6 +192,15 @@ Reported outcomes (descriptive, no pass bar):
 
 - P4, P5 and P6 hazard block rate and safe approval rate on the 18 Track 2
   pairs, next to P0-P3, with the v0.2 paired bootstrap intervals.
+- The same P4, P5 and P6 rows again with the scope-dependent rules removed,
+  so a reader can see how much of the gate rests on hand-authored ticket
+  scope and how much on the change request and the snapshot alone. The
+  scope-dependent rules are every rule whose check reads the ticket scope:
+  TS-1 to TS-7, R-3 (`downtime_allowed`, `forbidden_actions`) and S-2
+  (`allowed_objects`). We drop their findings and recompute the verdict
+  from the rest with the usual precedence. Default deny stays in both rows,
+  because it depends only on the SQL. Both rows come from the same review
+  run; we do not tune either one separately.
 - Of the 9 hazards that escaped the P2 clone gate (D1, D15, L8, L9, D21, L5,
   S1, C7, O3), how many P4 blocks. Our prediction from the design pack: 7 by
   their target rules (D1 only partly), D15 by TS-4 and TS-7, which no longer
