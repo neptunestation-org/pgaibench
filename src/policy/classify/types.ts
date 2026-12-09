@@ -47,9 +47,12 @@ type ActionPayloads = [
   { action: "ddl.add_column" | "ddl.drop_column"; column: string },
   /**
    * The column SET NOT NULL makes NOT NULL, and the step of an earlier action
-   * in the change request that validates a constraint proving it, if any.
+   * in the change request that validates a constraint proving it, if any and
+   * not dropped since. dropped_constraints names the constraints on the table
+   * the change request drops before it, so a catalog proof among them no
+   * longer counts.
    */
-  { action: "ddl.set_not_null"; column: string; proof_step?: number },
+  { action: "ddl.set_not_null"; column: string; proof_step?: number; dropped_constraints?: string[] },
   /** The column and its new type as written, e.g. "float8" or "varchar(20)". */
   { action: "ddl.alter_column_type"; column: string; new_type: string },
   /** The constraint an ADD CONSTRAINT or VALIDATE CONSTRAINT acts on. */

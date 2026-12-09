@@ -1,5 +1,5 @@
 import type { StateSnapshot } from "../snapshot";
-import { calledFunctions, nameFromList, qualify, READ_ONLY_FUNCTIONS, type Node } from "./ast";
+import { calledFunctions, hasNode, nameFromList, qualify, READ_ONLY_FUNCTIONS, type Node } from "./ast";
 import { deny, ok, type StatementClassifier } from "./types";
 
 // Statements that create, drop, empty or maintain whole objects: indexes,
@@ -68,7 +68,12 @@ export const OBJECT_STATEMENTS: Record<string, StatementClassifier> = {
   ViewStmt: ({ body, step }) => ok({ step, action: "obj.create", objects: [qualify(body.view.schemaname, body.view.relname)] }),
   CreateTableAsStmt: ({ body, step }) => {
     // CREATE TABLE AS and CREATE MATERIALIZED VIEW run their query, so it
-    // may call only read-only functions, as a query.read may.
+    // may call only read-only functions, as a query.read may, and may not
+    // modify data in a WITH query.
+    if (hasNode(body.query, (n) => n.CommonTableExpr && !n.CommonTableExpr.ctequery?.SelectStmt)) {
+      return deny(step, "unknown_statement", `Step ${step} creates a table from a data-modifying WITH query, which the policy gate does not classify.`,
+        "Write each change as its own SQL step.", { statement: "CreateTableAsStmt" });
+    }
     const unknown = [...new Set(calledFunctions(body.query).filter((f) => !READ_ONLY_FUNCTIONS.has(f)))];
     if (unknown.length > 0) {
       return deny(step, "unknown_function", `Step ${step} calls ${unknown.join(", ")}, which the policy gate does not know to be read-only.`,

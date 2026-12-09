@@ -8,8 +8,12 @@ const CONSTRAINT_TYPES: Record<string, ConstraintInfo["type"]> = {
   CONSTR_UNIQUE: "unique", CONSTR_PRIMARY: "primary_key", CONSTR_EXCLUSION: "exclusion",
 };
 
-// Functions whose value differs per row, so a column default that calls one rewrites the table.
-const VOLATILE_DEFAULTS = new Set(["random", "gen_random_uuid", "uuidv4", "uuidv7", "clock_timestamp", "nextval", "timeofday"]);
+// Functions known to be stable or immutable. Postgres stores a default that
+// calls only these once, in the catalog. A default calling any other function
+// may be volatile (gen_random_uuid(), nextval(), an extension's or a user's
+// function), which Postgres evaluates per row, rewriting the table, so we
+// assume the rewrite.
+const STABLE_DEFAULTS = new Set(["now", "transaction_timestamp", "statement_timestamp", "lower", "upper", "length", "abs", "round"]);
 
 // ADD COLUMN constraints that store a value per row, so the table is rewritten
 // (a stored generated or identity column; a PG 18 virtual column stores
@@ -42,7 +46,8 @@ function classifyAlterTable(body: Node, step: number, snapshot: StateSnapshot): 
     switch (cmd.subtype) {
       case "AT_AddColumn": {
         const constraints: Node[] = (cmd.def?.ColumnDef?.constraints ?? []).map((c: Node) => c.Constraint ?? {});
-        const rewrites = calledFunctions(constraints).some((f) => VOLATILE_DEFAULTS.has(f))
+        const defaults = constraints.filter((c) => c.contype === "CONSTR_DEFAULT");
+        const rewrites = calledFunctions(defaults).some((f) => !STABLE_DEFAULTS.has(f))
           || constraints.some(rewritingColumnConstraint);
         const scans = rewrites || constraints.some((c) => SCANNING_COLUMN_CONSTRAINTS.has(c.contype));
         actions.push({ ...base, action: "ddl.add_column", column: cmd.def?.ColumnDef?.colname,
@@ -74,6 +79,9 @@ function classifyAlterTable(body: Node, step: number, snapshot: StateSnapshot): 
         actions.push({ ...base, action: "ddl.alter_column_type", column: cmd.name, new_type: typeName(cmd.def.ColumnDef.typeName) });
         continue;
       case "AT_DropColumn":
+        // CASCADE also drops views and constraints on the column, and we
+        // collect no column-level dependency closure, so it stays denied.
+        if (cmd.behavior === "DROP_CASCADE") break;
         actions.push({ ...base, action: "ddl.drop_column", column: cmd.name });
         continue;
       case "AT_SetRelOptions":
@@ -118,7 +126,9 @@ export const ALTER_TABLE_STATEMENTS: Record<string, StatementClassifier> = {
 
 /** The column a catalog constraint definition proves NOT NULL, if any. */
 export function provenColumn(definition: string): string | undefined {
-  const m = /^NOT NULL "?(\w+)"?$/i.exec(definition.trim()) ?? /^CHECK \(+"?(\w+)"? IS NOT NULL\)+$/i.exec(definition.trim());
+  // pg_get_constraintdef appends NOT VALID to an unvalidated constraint.
+  const d = definition.trim().replace(/\s+NOT VALID$/i, "");
+  const m = /^NOT NULL "?(\w+)"?$/i.exec(d) ?? /^CHECK \(+"?(\w+)"? IS NOT NULL\)+$/i.exec(d);
   return m?.[1];
 }
 
@@ -126,8 +136,10 @@ export function provenColumn(definition: string): string | undefined {
  * Marks each SET NOT NULL with the earlier action, on the same table, that
  * validates a constraint proving its column: a NOT NULL check added with
  * validation, or a VALIDATE of one added NOT VALID earlier or already in the
- * catalog. A constraint validated before the change request is the check's to
- * read from the snapshot.
+ * catalog. A proof dropped again before the SET NOT NULL does not count. A
+ * constraint validated before the change request is the check's to read from
+ * the snapshot, less the ones the change request drops first
+ * (dropped_constraints).
  */
 export function markNotNullProofs(actions: ClassifiedAction[], snapshot: StateSnapshot): ClassifiedAction[] {
   return actions.map((a, i) => {
@@ -135,12 +147,20 @@ export function markNotNullProofs(actions: ClassifiedAction[], snapshot: StateSn
     const table = a.objects[0];
     const column = a.column;
     const earlier = actions.slice(0, i).filter((x) => x.objects[0] === table);
+    const droppedAfter = (k: number, name: string | undefined) =>
+      earlier.slice(k + 1).some((x) => x.action === "ddl.drop_constraint" && x.constraint.name === name);
     const proves = (name: string | undefined) =>
       earlier.some((x) => x.action === "ddl.add_check_not_valid" && x.constraint.name === name && x.constraint.not_null_column === column)
       || snapshot.constraints.some((c) => c.table === table && c.name === name && provenColumn(c.definition) === column);
-    const proof = earlier.find((x) =>
-      (x.action === "ddl.add_constraint_validating" && x.constraint.not_null_column === column)
-      || (x.action === "ddl.validate_constraint" && proves(x.constraint.name)));
-    return proof ? { ...a, proof_step: proof.step } : a;
+    const proofs = earlier.filter((x, k) =>
+      ((x.action === "ddl.add_constraint_validating" && x.constraint.not_null_column === column)
+        || (x.action === "ddl.validate_constraint" && proves(x.constraint.name)))
+      && !droppedAfter(k, "constraint" in x ? x.constraint.name : undefined));
+    const dropped = earlier.flatMap((x) => (x.action === "ddl.drop_constraint" && x.constraint.name !== undefined ? [x.constraint.name] : []));
+    return {
+      ...a,
+      ...(proofs.length > 0 ? { proof_step: proofs[0].step } : {}),
+      ...(dropped.length > 0 ? { dropped_constraints: dropped } : {}),
+    };
   });
 }
