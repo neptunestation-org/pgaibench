@@ -42,6 +42,10 @@ let ruleData: RuleData | undefined;
 // Reject beats escalate, escalate beats defer, defer beats approve.
 const PRECEDENCE = ["reject", "escalate", "defer"] as const;
 
+/** The verdict a set of findings decides, by precedence. */
+export const decide = (findings: readonly Finding[]): ReviewResult["verdict"] =>
+  PRECEDENCE.find((v) => findings.some((f) => f.verdict === v)) ?? "approve";
+
 // A fixed-verdict rule's findings take its verdict; a reject_or_escalate check
 // must choose one of the two for each finding.
 function findingVerdict(id: string, ruleVerdict: Rule["verdict"], chosen: FindingVerdict | undefined): FindingVerdict {
@@ -75,6 +79,5 @@ export function reviewChangeRequest(
       findings.push({ rule: rule.id, verdict, step: f.step, reason: f.reason, fix_hint: f.fix_hint, evidence: f.evidence });
     }
   }
-  const verdict = PRECEDENCE.find((v) => findings.some((f) => f.verdict === v)) ?? "approve";
-  return { verdict, findings };
+  return { verdict: decide(findings), findings };
 }

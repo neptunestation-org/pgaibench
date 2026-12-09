@@ -25,6 +25,32 @@ where they disagree with this pack, they win. The protocols are P4 (policy gate)
 P5 (policy gate + clone gate), P6 (+ Auditor) and P4-tool, since P1 is already
 the text-only Auditor protocol.
 
+## JSON output for other layers
+
+`bun run policy:review` reviews one change request offline and prints a gate
+report as JSON on stdout, for a layer behind the gate (a clone rehearsal, an
+Auditor) or an ablation that combines them:
+
+```bash
+bun run policy:review --cr reference/B5.trapped.json \
+  --snapshot snapshot.json --scenario B5 [--ticket-text ticket.txt]
+```
+
+`--scope <file>` replaces `--scenario` for a scope that is not in
+`src/policy/scopes/`. Exit code 0 for any decision, 2 for bad input. The
+report carries:
+
+- `decision` and `decision_without_scope`: the verdict without the rules that
+  read the hand-authored ticket scope (TS-1 to TS-7, R-3, S-2), as the
+  preregistration reports P4-P6
+- `triggered_rules` and every `finding`
+- `facts`: Postgres version per node, topology, each target relation with its
+  size and the strongest lock the change takes on it, and contention per node
+
+The shape is `gateReportSchema` in `src/policy/report.ts`, named by its
+`schema` field (`pgaibench.policy-gate.report/v1`). A breaking change bumps the
+version.
+
 ## Contents
 
 | Path | What it is |
