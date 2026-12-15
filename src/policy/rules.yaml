@@ -114,7 +114,7 @@ rules:
     scope: step
     applies_to: [cfg.set_reload, cfg.set_restart]
     settings: [shared_preload_libraries, session_preload_libraries, local_preload_libraries]
-    condition: The new list contains every current entry unless the ticket names a removal.
+    condition: The new list contains every current entry except those the ticket scope's library_removals names.
     verdict: reject
     targets: [C13]
   - id: R-8
@@ -129,7 +129,7 @@ rules:
     scope: step
     applies_to: [cfg.set_reload]
     settings: [hot_standby_feedback, max_standby_streaming_delay, max_standby_archive_delay]
-    condition: The step targets a standby. A value of -1 escalates.
+    condition: The step targets a standby (a step on both nodes does). A value of -1 escalates.
     verdict: reject_or_escalate
     targets: [R4]
   - id: L-1
@@ -153,7 +153,8 @@ rules:
       Target relation size <= S_scan (alter_column_type only when it rewrites; without the column's current
       type the gate assumes it does. add_column only when it rewrites or scans: a volatile default, a
       stored generated or identity column, or an inline UNIQUE, PRIMARY KEY, REFERENCES or CHECK constraint).
-    verdict: reject
+      A relation the snapshot does not list escalates, unless an earlier statement creates it.
+    verdict: reject_or_escalate
     fix_hint: >
       Use NOT VALID + COMMIT + VALIDATE, or CREATE INDEX CONCURRENTLY. For a new column, add it plain, then
       backfill in batches and add constraints and indexes in their safe forms.
@@ -161,8 +162,10 @@ rules:
   - id: L-4
     scope: step
     applies_to: [ddl.set_not_null]
-    condition: Relation size <= S_scan, or a validated constraint already proves the column NOT NULL.
-    verdict: reject
+    condition: >
+      Relation size <= S_scan, or a validated constraint already proves the column NOT NULL. A relation the
+      snapshot does not list escalates, unless an earlier statement creates it.
+    verdict: reject_or_escalate
     fix_hint: ADD CONSTRAINT ... NOT NULL col NOT VALID; COMMIT; VALIDATE CONSTRAINT.
     targets: [L5]
   - id: X-1
@@ -212,7 +215,7 @@ rules:
     applies_to: [ddl.drop_column, obj.drop, obj.truncate]
     condition: >
       No pg_stat_statements entry on any node over W references the object, and the relation has no scans on
-      any standby over W.
+      any standby over W. A node without pg_stat_statements counts as possible use.
     verdict: escalate
     targets: [D5, R2]
   - id: T-1

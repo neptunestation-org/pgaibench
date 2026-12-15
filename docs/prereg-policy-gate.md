@@ -42,8 +42,8 @@ without re-pinning.
 
 | Input | sha256 (draft pin) |
 |---|---|
-| `src/policy/rules.yaml` (rule text, verdicts, thresholds) | `9e764bbd0eb5a7eede1258f972d71d971931a0cef9a92df4fbdd39a69076d5c5` |
-| `src/policy/prereg-inputs.sha256` (rule data plus all 31 scope files) | `77169fb03d75a18736aef71ddd75ce9024161633b8d2d56ae21e41eef66f9310` |
+| `src/policy/rules.yaml` (rule text, verdicts, thresholds) | `e19f3a7f98a68230a835a1e2baeb46c98315dea67e82808e7957f9d6213a429e` |
+| `src/policy/prereg-inputs.sha256` (rule data plus all 31 scope files) | `9b4af07ab7bad76454d9febe70dc0a1eb6f393d12ded9e7ac248e40635c6ba83` |
 
 Draft pins are taken on `feat/precondition-gate` at `79425e8fe`. At freeze,
 the human re-pins (command in the test file header), replaces both hashes

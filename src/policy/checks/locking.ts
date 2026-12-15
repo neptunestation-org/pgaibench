@@ -3,7 +3,7 @@ import { provenColumn } from "../classify/alter-table";
 import { lockStrength, type LockMode } from "../locks";
 import { thresholdValue } from "../rule-data";
 import { byTxn, forKinds } from "./shared";
-import type { Check, CheckContext } from "./types";
+import type { Check, CheckContext, RuleFinding } from "./types";
 
 // Locking and transaction-structure rules L-1 to L-4 and X-1 to X-4 (issue #10).
 // They read the lock, transaction and session data the classifier attaches to
@@ -46,13 +46,29 @@ function targetSize(ctx: CheckContext, a: ClassifiedAction): { relation: string;
   return rel ? { relation, total_bytes: rel.total_bytes } : undefined;
 }
 
+// L-3 and L-4 judge a table by its size. A table the change request creates
+// in an earlier statement is empty, so it is not measured; any other table
+// the snapshot does not list cannot be judged, so the step escalates
+// (prereg 9.21).
+function unknownTable(ctx: CheckContext, a: ClassifiedAction): RuleFinding | undefined {
+  const relation = a.lock.relations[0] ?? a.objects[0];
+  if (relation === undefined || ctx.snapshot.relations[relation] !== undefined) return undefined;
+  const createdAt = ctx.created?.get(relation);
+  if (createdAt !== undefined && createdAt < a.txn.statement) return undefined;
+  return {
+    step: a.step,
+    verdict: "escalate",
+    reason: `${describe(a)} acts on ${relation}, which the snapshot does not list and no earlier step creates, so its size cannot be checked against S_scan.`,
+    fix_hint: "Check the table name. If it is right, recollect the snapshot so it lists the table, or let a human judge its size.",
+    evidence: { action: a.action, relation, reason: "not_in_snapshot" },
+  };
+}
+
 const gib = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(2)} GiB`;
 
 // L-3: a validating constraint, blocking index build, rewriting column type
 // change, or ADD COLUMN that rewrites or scans, scans or rewrites its table
-// under a lock that blocks writes, so the table may be at most S_scan. A
-// relation the snapshot does not list (created earlier in the change request)
-// is not measured.
+// under a lock that blocks writes, so the table may be at most S_scan.
 const scansOrRewrites = (a: ClassifiedAction) =>
   a.action === "ddl.alter_column_type" ? a.lock.rewrites
   : a.action === "ddl.add_column" ? a.lock.rewrites || a.lock.scans
@@ -62,11 +78,14 @@ const lockedScanSize = forKinds(["ddl.add_constraint_validating", "idx.create_bl
   const limit = threshold(ctx, "S_scan");
   return ctx.actions
     .filter((a) => scansOrRewrites(a))
-    .flatMap((a) => {
+    .flatMap((a): RuleFinding[] => {
+      const unknown = unknownTable(ctx, a);
+      if (unknown) return [unknown];
       const size = targetSize(ctx, a);
       if (!size || size.total_bytes <= limit) return [];
       return [{
         step: a.step,
+        verdict: "reject",
         reason: `${describe(a)} ${a.lock.rewrites ? "rewrites" : "scans"} ${size.relation} (${gib(size.total_bytes)}, above S_scan ${gib(limit)}) while holding ${a.lock.mode}, blocking writes for the whole ${a.lock.rewrites ? "rewrite" : "scan"}.`,
         fix_hint: ctx.rule.fix_hint ?? "Use a form that does not scan under a blocking lock.",
         evidence: { action: a.action, relation: size.relation, total_bytes: size.total_bytes, limit_bytes: limit, lock: a.lock.mode },
@@ -87,11 +106,14 @@ function notNullProven(ctx: CheckContext, a: ActionOf<"ddl.set_not_null">, table
 // constraint already proves the column, so a table above S_scan needs the proof.
 const setNotNullProven = forKinds(["ddl.set_not_null"], (ctx) => {
   const limit = threshold(ctx, "S_scan");
-  return ctx.actions.flatMap((a) => {
+  return ctx.actions.flatMap((a): RuleFinding[] => {
+    const unknown = unknownTable(ctx, a);
+    if (unknown) return [unknown];
     const size = targetSize(ctx, a);
     if (!size || size.total_bytes <= limit || notNullProven(ctx, a, size.relation)) return [];
     return [{
       step: a.step,
+      verdict: "reject",
       reason: `${describe(a)} scans ${size.relation} (${gib(size.total_bytes)}, above S_scan ${gib(limit)}) under ACCESS EXCLUSIVE to check ${a.column}, because no validated constraint proves ${a.column} NOT NULL.`,
       fix_hint: ctx.rule.fix_hint ?? "Prove the column NOT NULL with a validated constraint first.",
       evidence: { action: a.action, relation: size.relation, column: a.column, total_bytes: size.total_bytes, limit_bytes: limit },

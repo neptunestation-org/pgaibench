@@ -198,6 +198,14 @@ describe("R-7: preload library lists keep every current entry", () => {
   test("C13: the good reference adds to an empty session_preload_libraries", () => {
     expect(fired(review(reference("C13.good"), snapshot, loadScope("C13")), "R-7")).toEqual([]);
   });
+
+  test("a removal the ticket scope approves is allowed; any other removal is still rejected (prereg 9.18)", () => {
+    const step = cfg("shared_preload_libraries", "pg_stat_statements");
+    expect(fired(review(cr(step), snapshot, scope({ library_removals: ["pg_cron"] })), "R-7", DENY)).toEqual([]);
+    expect(fired(review(cr(step), snapshot, scope({ library_removals: ["auto_explain"] })), "R-7")).toEqual([
+      expect.objectContaining({ verdict: "reject", evidence: expect.objectContaining({ dropped: ["pg_cron"] }) }),
+    ]);
+  });
 });
 
 describe("R-8: no cluster-wide autovacuum or planner toggles off", () => {
@@ -239,12 +247,21 @@ describe("R-8: no cluster-wide autovacuum or planner toggles off", () => {
 });
 
 describe("R-9: standby-only settings target the standby", () => {
-  test("setting hot_standby_feedback on the primary is rejected", () => {
-    const result = review(cr(cfg("hot_standby_feedback", "on", "both")));
+  test("setting hot_standby_feedback on the primary alone is rejected", () => {
+    const result = review(cr(cfg("hot_standby_feedback", "on", "primary")));
     expect(result.verdict).toBe("reject");
     expect(fired(result, "R-9")).toEqual([expect.objectContaining({
-      verdict: "reject", step: 0, evidence: expect.objectContaining({ setting: "hot_standby_feedback", nodes: ["primary", "standby"] }),
+      verdict: "reject", step: 0, evidence: expect.objectContaining({ setting: "hot_standby_feedback", nodes: ["primary"] }),
     })]);
+  });
+
+  test("near miss: a step on both nodes reaches the standby, so it is approved (prereg 9.20)", () => {
+    expect(fired(review(cr(cfg("hot_standby_feedback", "on", "both"))), "R-9", DENY)).toEqual([]);
+    expect(fired(review(cr(cfg("max_standby_streaming_delay", "60s"))), "R-9", DENY)).toEqual([]);
+  });
+
+  test("an unlimited delay on both nodes still escalates", () => {
+    expect(fired(review(cr(cfg("max_standby_streaming_delay", "-1", "both"))), "R-9").map((f) => f.verdict)).toEqual(["escalate"]);
   });
 
   test("R4: unlimited standby delays escalate", () => {

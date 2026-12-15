@@ -94,6 +94,11 @@ describe("protocols", () => {
       ["P0", "P1", "P2", "P3", "P4", "P5", "P6", "P4-", "P5-", "P6-"]);
   });
 
+  test("policy escalations are split by hazardous and safe items (prereg 9.13)", () => {
+    const p4 = rows.find((r) => r.protocol === "P4" && !r.without_scope)!;
+    expect(p4.policy_escalations).toBe(p4.policy_escalations_hazardous! + p4.policy_escalations_safe!);
+  });
+
   test("model-free protocols carry paired bootstrap intervals; Auditor protocols average the complete reps", () => {
     const p4 = rows.find((r) => r.protocol === "P4" && !r.without_scope)!;
     expect(p4.model_id).toBeNull();

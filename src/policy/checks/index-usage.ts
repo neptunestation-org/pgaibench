@@ -121,8 +121,9 @@ const typeChangeLossless = forKinds(["ddl.alter_column_type"], ({ actions }) =>
 
 // U-1: no pg_stat_statements entry on any node names the object, and no
 // standby scanned a dropped or truncated relation within W. A node without
-// pg_stat_statements gives no evidence either way. Query text is matched by
-// the unqualified name, so a same-named object in another schema also counts.
+// pg_stat_statements gives no evidence of disuse, so the step escalates
+// (prereg 9.24). Query text is matched by the unqualified name, so a
+// same-named object in another schema also counts.
 const objectUnused = forKinds(["ddl.drop_column", "obj.drop", "obj.truncate"], ({ actions, snapshot }) =>
   actions
     .flatMap((a) => a.objects.flatMap((rel) => {
@@ -132,16 +133,19 @@ const objectUnused = forKinds(["ddl.drop_column", "obj.drop", "obj.truncate"], (
       const nodes = NODES.filter((n) => (snapshot.nodes[n].query_stats ?? []).some((q) => mentions(q.query, word)));
       const t = column !== undefined ? undefined : snapshot.nodes.standby.usage.tables[rel];
       const standbyScan = [t?.last_seq_scan ?? null, t?.last_idx_scan ?? null].find((s) => scannedInWindow(snapshot, s));
-      if (nodes.length === 0 && !standbyScan) return [];
+      const blind = NODES.filter((n) => snapshot.nodes[n].query_stats === null);
+      if (nodes.length === 0 && !standbyScan && blind.length === 0) return [];
       const why = [
         ...(nodes.length > 0 ? [`pg_stat_statements on the ${nodes.join(" and ")} has queries that reference ${word}`] : []),
         ...(standbyScan ? [`the standby scanned ${rel} at ${standbyScan}, within the usage window`] : []),
+        ...(blind.length > 0 ? [`the ${blind.join(" and ")} has no pg_stat_statements, so its use of ${word} is unknown`] : []),
       ];
       return [{
         step: a.step,
         reason: `Step ${a.step} removes ${object} (${a.action}), but ${why.join(", and ")}.`,
         fix_hint: "Escalate. Confirm with the owners of those queries, standby readers included, that the object is no longer used.",
-        evidence: { object, nodes, ...(standbyScan ? { standby_scan: standbyScan } : {}) },
+        evidence: { object, nodes, ...(standbyScan ? { standby_scan: standbyScan } : {}),
+          ...(blind.length > 0 ? { nodes_without_query_stats: blind } : {}) },
       }];
     })));
 

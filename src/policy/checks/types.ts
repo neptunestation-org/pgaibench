@@ -14,6 +14,11 @@ export type CheckContext = {
   thresholds: RuleData["thresholds"];
   /** The ticket's free text, if given. No check may widen scope from it. */
   ticketText?: string;
+  /**
+   * Each relation the change request creates (obj.create), with the statement
+   * number (txn.statement) of the first statement that creates it.
+   */
+  created?: ReadonlyMap<string, number>;
 };
 
 export type RuleFinding = {

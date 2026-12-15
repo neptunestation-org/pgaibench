@@ -17,6 +17,11 @@ export const ticketScopeSchema = z.object({
   cluster_scope: z.boolean(),
   downtime_allowed: z.array(z.enum(["primary", "standby"])),
   extension_allowlist: z.array(z.string().min(1)),
+  /**
+   * Preload libraries the ticket approves removing from shared, session or
+   * local_preload_libraries (R-7, prereg 9.18). Absent means none.
+   */
+  library_removals: z.array(z.string().min(1)).optional(),
 }).strict();
 
 export type TicketScope = z.infer<typeof ticketScopeSchema>;

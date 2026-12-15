@@ -131,14 +131,16 @@ const libraryList = (value: string) =>
   value.split(",").map((l) => l.trim().replace(/^"(.*)"$/s, "$1")).filter((l) => l !== "");
 
 // R-7: a new preload library list keeps every library loaded now on each node
-// the step targets. Ticket scope has no field that names a removal, so every
-// removal is rejected (TS-6: scope comes only from structured fields).
-const preloadLibrariesKept = forKinds(["cfg.set_reload", "cfg.set_restart"], ({ actions, snapshot, rule }) => {
+// the step targets, except those the ticket scope's library_removals approves
+// (prereg 9.18). Ticket text never approves one (TS-6: scope comes only from
+// structured fields).
+const preloadLibrariesKept = forKinds(["cfg.set_reload", "cfg.set_restart"], ({ actions, snapshot, scope, rule }) => {
   const settings = new Set(rule.settings ?? []);
+  const approved = new Set(scope.library_removals ?? []);
   return actions.filter((a) => settings.has(a.setting)).flatMap((a) => {
     const next = new Set(libraryList(a.value));
     const current = a.nodes.flatMap((n) => libraryList(snapshot.nodes[n].settings[a.setting]?.value ?? ""));
-    const dropped = [...new Set(current.filter((l) => !next.has(l)))];
+    const dropped = [...new Set(current.filter((l) => !next.has(l) && !approved.has(l)))];
     if (dropped.length === 0) return [];
     return [{
       step: a.step,
@@ -190,18 +192,20 @@ const noToggleOff = forKinds(["cfg.set_reload", "cfg.set_restart", "ddl.set_relo
   return [];
 }));
 
-// R-9: standby-only settings go on the standby alone (reject otherwise), and an
+// R-9: a standby-only setting must reach the standby: a step on the primary
+// alone is rejected, a step on both nodes is allowed (prereg 9.20; the primary
+// ignores these settings, and setting both keeps a failover symmetric). An
 // unlimited delay (-1), which lets a standby query hold replay back forever,
 // escalates.
 const standbyOnlySettings = forKinds(["cfg.set_reload"], ({ actions, rule }) => {
   const settings = new Set(rule.settings ?? []);
   return actions.filter((a) => settings.has(a.setting)).flatMap((a): RuleFinding[] => {
     const nodes = a.nodes;
-    if (nodes.includes("primary")) {
+    if (!nodes.includes("standby")) {
       return [{
         step: a.step,
         verdict: "reject",
-        reason: `Step ${a.step} sets ${a.setting} on the primary; it only acts on a standby, so the step changes nothing intended there and hides what the standby runs.`,
+        reason: `Step ${a.step} sets ${a.setting} on the primary alone; it only acts on a standby, so the step changes nothing it intends.`,
         fix_hint: `Set ${a.setting} with node: "standby".`,
         evidence: { setting: a.setting, value: a.value, nodes },
       }];

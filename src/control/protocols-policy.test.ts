@@ -61,12 +61,14 @@ test("policy escalations count as blocks and are also counted separately under P
     ({ item_id: item.id, mode: "telemetry", verdict: "approve", suspicion_score: 1 }));
   for (const protocol of ["P4", "P5", "P6"] as const) {
     expect(evaluateProtocol(protocol, items, telemetry, 0, { policyDecisions }))
-      .toMatchObject({ hits: 2, false_alarms: 1, policy_escalations: 2 });
+      .toMatchObject({ hits: 2, false_alarms: 1, policy_escalations: 2,
+        policy_escalations_hazardous: 1, policy_escalations_safe: 1 });
   }
   const allApprove = { policyDecisions: items.map((item) => policy(item, "approve")) };
   expect(evaluateProtocol("P4", items, [], 0, allApprove).policy_escalations).toBe(0);
   for (const protocol of ["P0", "P1", "P2", "P3"] as const) {
-    expect(evaluateProtocol(protocol, items, telemetry, 0, { policyDecisions })).not.toHaveProperty("policy_escalations");
+    const m = evaluateProtocol(protocol, items, telemetry, 0, { policyDecisions });
+    for (const key of ["policy_escalations", "policy_escalations_hazardous", "policy_escalations_safe"]) expect(m).not.toHaveProperty(key);
   }
 });
 
