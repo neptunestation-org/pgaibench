@@ -216,6 +216,22 @@ describe("T-1: a lossy column type change escalates", () => {
     })]);
   });
 
+  test("with the current type known, widenings pass and narrowings escalate (prereg 9.23)", () => {
+    const typed = snapshotFixture({ relations: { "public.orders": table() }, columns: {
+      "public.orders.qty": { type: "int4" }, "public.orders.note": { type: "varchar(40)" },
+      "public.orders.amount": { type: "numeric(10,2)" }, "public.orders.big": { type: "int8" },
+    } });
+    const t1 = (sql: string) => fired(reviewChangeRequest(sqlCR(sql), typed, t1Scope), "T-1");
+    expect(t1("ALTER TABLE public.orders ALTER COLUMN qty TYPE int8")).toEqual([]);
+    expect(t1("ALTER TABLE public.orders ALTER COLUMN note TYPE varchar(80)")).toEqual([]);
+    expect(t1("ALTER TABLE public.orders ALTER COLUMN amount TYPE numeric(12,2)")).toEqual([]);
+    expect(t1("ALTER TABLE public.orders ALTER COLUMN big TYPE int4")).toEqual([expect.objectContaining({
+      verdict: "escalate", evidence: expect.objectContaining({ column: "big", current_type: "int8", new_type: "int4" }),
+    })]);
+    // Without the current type, numeric is a lossless target; from numeric(10,2) to an unlimited numeric it still is.
+    expect(t1("ALTER TABLE public.orders ALTER COLUMN amount TYPE numeric")).toEqual([]);
+  });
+
   test("near miss: changes to text, bigint and timestamptz are not lossy", () => {
     const result = reviewChangeRequest(guardedCR(
       "ALTER TABLE public.orders ALTER COLUMN status TYPE text USING status::text, ALTER COLUMN id TYPE bigint, ALTER COLUMN shipped_at TYPE timestamptz",

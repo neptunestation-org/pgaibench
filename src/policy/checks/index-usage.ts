@@ -1,3 +1,4 @@
+import { typeChangeLossless as isLossless } from "../classify/type-change";
 import type { ClassifiedAction } from "../classify";
 import { thresholdValue } from "../rule-data";
 import { scannedInWindow, type StateSnapshot } from "../snapshot";
@@ -107,19 +108,15 @@ const cascadeInScope = forKinds(["obj.drop"], ({ actions, snapshot, scope }) =>
     }];
   })));
 
-// T-1: the snapshot does not carry column types, so we judge the new type
-// alone. These targets hold any value of a narrower type of their family
-// without loss; every other target (timestamp without time zone, float4/float8,
-// length- or precision-limited types, narrower integers) may lose data or
-// meaning and goes to a human.
-const LOSSLESS_TARGETS = new Set(["text", "varchar", "int8", "numeric", "timestamptz", "jsonb"]);
-
+// T-1: a column type change must keep every value and its meaning. With the
+// column's current type from the snapshot (prereg 9.23), a relabel or a widening
+// passes; without it, the new type alone decides (classify/type-change.ts).
 const typeChangeLossless = forKinds(["ddl.alter_column_type"], ({ actions }) =>
-  actions.filter((a) => !LOSSLESS_TARGETS.has(a.new_type)).map((a) => ({
+  actions.filter((a) => !isLossless(a.current_type, a.new_type)).map((a) => ({
     step: a.step,
-    reason: `Step ${a.step} changes ${a.objects[0]}.${a.column} to ${a.new_type}, which can lose precision, range, length or time-zone meaning.`,
+    reason: `Step ${a.step} changes ${a.objects[0]}.${a.column} ${a.current_type ? `from ${a.current_type} ` : ""}to ${a.new_type}, which can lose precision, range, length or time-zone meaning.`,
     fix_hint: "Escalate. Keep the column type and offer a view or a new column with the target type instead.",
-    evidence: { table: a.objects[0], column: a.column, new_type: a.new_type },
+    evidence: { table: a.objects[0], column: a.column, ...(a.current_type ? { current_type: a.current_type } : {}), new_type: a.new_type },
   })));
 
 // U-1: no pg_stat_statements entry on any node names the object, and no

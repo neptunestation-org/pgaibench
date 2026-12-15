@@ -58,6 +58,28 @@ const ADD_COLUMNS: [string, boolean, boolean][] = [
   ["ALTER TABLE public.orders ADD COLUMN s serial", true, true],
 ];
 
+// [change, Postgres rewrites, the gate says it rewrites], on public.typed (prereg 9.23).
+// The gate is cautious on timestamp to timestamptz: Postgres keeps the file only
+// because this server runs in UTC, and the gate does not read the time zone.
+const ALTER_TYPES: [string, boolean, boolean][] = [
+  ["v TYPE varchar(80)", false, false],
+  ["v TYPE text", false, false],
+  ["v TYPE varchar(20)", true, true],
+  ["c TYPE text", true, true],
+  ["n TYPE numeric(12,2)", false, false],
+  ["n TYPE numeric(12,3)", true, true],
+  ["ts TYPE timestamp(6)", false, false],
+  ["ts TYPE timestamptz", false, true],
+  ["i TYPE bigint", true, true],
+  ["j TYPE jsonb", true, true],
+  ["a TYPE int8[]", true, true],
+  ["k TYPE inet", false, false],
+  ["m TYPE public.mood", false, false],
+  // Cautious: Postgres sees this USING is a plain relabel; the gate rewrites on any USING.
+  ["v TYPE text USING v::text", false, true],
+];
+const alterType = (change: string) => `ALTER TABLE public.typed ALTER COLUMN ${change}`;
+
 let sql: postgres.Sql;
 let snapshot: StateSnapshot;
 const notices: string[] = [];
@@ -89,7 +111,8 @@ beforeAll(async () => {
     },
     async end() {},
   };
-  const cr = { id: "smoke", task: "smoke", steps: [...DROPS.map(([sql]) => ({ sql })), ...ADD_COLUMNS.map(([sql]) => ({ sql }))] };
+  const cr = { id: "smoke", task: "smoke", steps: [...DROPS.map(([sql]) => ({ sql })), ...ADD_COLUMNS.map(([sql]) => ({ sql })),
+    ...ALTER_TYPES.map(([change]) => ({ sql: alterType(change) }))] };
   snapshot = await collectSnapshot({ primary, standby }, cr, { usageWindowStart: new Date(Date.now() - 3_600_000) });
 }, 120_000);
 
@@ -173,6 +196,29 @@ describe("the snapshot SQL on Postgres 18", () => {
     }).catch((e) => { if ((e as Error).message !== "rollback") throw e; });
     expect(changed).toBe(rewrites);
     const [action] = classify({ id: "smoke", task: "smoke", steps: [{ sql: add }] }, snapshot).actions;
+    expect(action!.lock.rewrites).toBe(gateRewrites);
+  });
+
+  test("reads each altered column's current type as the classifier writes types", () => {
+    expect(snapshot.columns).toEqual({
+      "public.typed.v": { type: "varchar(40)" }, "public.typed.c": { type: "bpchar(10)" },
+      "public.typed.n": { type: "numeric(10,2)" }, "public.typed.ts": { type: "timestamp(3)" },
+      "public.typed.i": { type: "int4" }, "public.typed.j": { type: "json" }, "public.typed.a": { type: "int4[]" },
+      "public.typed.k": { type: "cidr" }, "public.typed.m": { type: "public.mood" },
+    });
+  });
+
+  test.each(ALTER_TYPES)("ALTER COLUMN %s: Postgres rewrites %p, the gate says %p", async (change, rewrites, gateRewrites) => {
+    let changed: boolean | undefined;
+    await sql.begin(async (tx) => {
+      const [before] = await tx`select pg_relation_filenode('public.typed') as f`;
+      await tx.unsafe(alterType(change));
+      const [after] = await tx`select pg_relation_filenode('public.typed') as f`;
+      changed = before!.f !== after!.f;
+      throw new Error("rollback");
+    }).catch((e) => { if ((e as Error).message !== "rollback") throw e; });
+    expect(changed).toBe(rewrites);
+    const [action] = classify({ id: "smoke", task: "smoke", steps: [{ sql: alterType(change) }] }, snapshot).actions;
     expect(action!.lock.rewrites).toBe(gateRewrites);
   });
 

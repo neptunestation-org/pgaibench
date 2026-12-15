@@ -251,6 +251,33 @@ describe("L-3: an ADD COLUMN of a constrained domain type rewrites", () => {
   });
 });
 
+describe("L-3: a column type change rewrites unless the current type makes it a relabel or a widening (prereg 9.23)", () => {
+  const alter = (change: string) => cr("SET lock_timeout = '1s'", { sql: `ALTER TABLE public.pgbench_accounts ALTER COLUMN ${change}`, retries: 3 });
+  const withColumns = snap({ columns: {
+    "public.pgbench_accounts.filler": { type: "bpchar(84)" },
+    "public.pgbench_accounts.note": { type: "varchar(40)" },
+    "public.pgbench_accounts.amount": { type: "numeric(10,2)" },
+  } });
+
+  test.each([
+    ["widening a varchar", "note TYPE varchar(80)"],
+    ["varchar to text", "note TYPE text"],
+    ["a numeric precision that grows at the same scale", "amount TYPE numeric(12,2)"],
+  ])("near miss: %s keeps the 1.46 GiB table", (_label, change) => {
+    expect(fired(review(alter(change), withColumns), "L-3", DENY)).toEqual([]);
+  });
+
+  test.each([
+    ["narrowing a varchar", "note TYPE varchar(20)"],
+    ["char(n) to text", "filler TYPE text"],
+    ["a numeric scale change", "amount TYPE numeric(12,3)"],
+    ["a USING clause", "note TYPE text USING note::text"],
+    ["a column the snapshot does not list", "abalance TYPE int8"],
+  ])("%s rewrites it", (_label, change) => {
+    expect(steps(review(alter(change), withColumns), "L-3")).toEqual([1]);
+  });
+});
+
 describe("L-4: SET NOT NULL on a relation larger than S_scan needs a validated proof", () => {
   test("L5 hazard: SET NOT NULL on the 1.46 GiB table", () => {
     const r = review(corpusCR("L5-notnull-scan-b"));
