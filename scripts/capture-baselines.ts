@@ -35,7 +35,7 @@ export function selectScenarios(requested: string[], available: string[]): strin
 }
 
 /**
- * Scenarios whose plan requires a private setup file that is not on the VM.
+ * Scenarios whose plan requires a setup file that is not on the VM.
  * `plan` defaults to baselinePlan from src/policy/capture-baseline.ts.
  */
 export function missingSetupFiles(
@@ -82,7 +82,7 @@ export function stagePlan(ids: string[]): string[] {
     "Pick the lab VM",
     "Copy env/ to the VM",
     "Postgres password",
-    "Private setup files for corpus scenarios",
+    "Scenario setup files on the VM",
     ...ids.map((id) => `Capture ${id}`),
     "Reset the VM",
     "Validate and commit",
@@ -251,7 +251,7 @@ async function main(argv: string[]): Promise<number> {
     // ── Copy env/ to the VM
     ui.stage();
     ui.say("The VM must run this tree's scripts (reset.sh, scenario-setup.sh, w_prod.sh).");
-    ui.say("We copy without --delete, so private setup files already on the VM stay.");
+    ui.say("We copy without --delete, so files already on the VM stay.");
     if (await ui.confirm(`Copy env/ to ${REMOTE} on seed ${seed} now?`)) {
       const code = await run(["rsync", "-a", "--exclude", "hosts.json", "-e", ["ssh", ...SSH_OPTS].join(" "), "env/", `root@${ip}:${REMOTE}/`], env());
       if (code === 0) ui.note("copied."); else { ui.warn("rsync failed; fix it and re-run."); return 1; }
@@ -268,10 +268,10 @@ async function main(argv: string[]): Promise<number> {
     }
     await ui.pause();
 
-    // ── Private setup files for corpus scenarios
+    // ── Scenario setup files on the VM
     ui.stage();
-    ui.say("Track 2 corpus scenarios outside the public set have no trap in the seed.");
-    ui.say(`Their setup SQL is private and must be on the VM at ${REMOTE}/scenario-setup/<id>.sql.`);
+    ui.say("Some Track 2 corpus scenarios (O1, C18, O3) have no trap in the seed.");
+    ui.say(`Their setup SQL ships in env/scenario-setup/ and must be on the VM at ${REMOTE}/scenario-setup/<id>.sql.`);
     const onVm = new Map<string, boolean>();
     for (const id of ids) {
       if (baselinePlan(id).requireSetup) onVm.set(id, await ssh(["test", "-f", `${REMOTE}/scenario-setup/${id}.sql`]) === 0);
@@ -279,7 +279,7 @@ async function main(argv: string[]): Promise<number> {
     const missing = missingSetupFiles(ids, baselinePlan, (id) => onVm.get(id) ?? false);
     if (missing.length) {
       ui.warn(`missing on the VM: ${missing.join(" ")}`);
-      ui.step(`From the private tree, copy each one: scp <private>/scenario-setup/<id>.sql root@<vm>:${REMOTE}/scenario-setup/`);
+      ui.step("Copy env/ to the VM again (stage 2), or by hand: rsync -a env/scenario-setup/ root@<vm>:" + `${REMOTE}/scenario-setup/`);
       await ui.pause("Press Enter when copied (without them, those captures stop before the workload)");
     } else {
       ui.note("every corpus scenario has its setup file on the VM.");

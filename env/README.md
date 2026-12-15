@@ -308,8 +308,11 @@ VM lock, runs `reset.sh`, applies `scenario-setup/<id>.sql` when the scenario
 needs one, starts a 180 s W_prod window, and collects both nodes at 120 s. It
 writes the redacted, validated snapshot to
 `src/policy/fixtures/baselines/<id>.json`. These are replay inputs, not
-scored results. Track 2 corpus scenarios outside the public set need their
-private setup file on the VM first; the wizard checks for it.
+scored results. Of the Track 2 corpus scenarios outside the public set, O1,
+C18 and O3 need a setup file on the VM, shipped in `scenario-setup/`; O2, R18
+and S1 need only the seed. The wizard checks for the files. For O3 the
+capture sets the table sizes the ticket states, which no lab VM holds
+(`FIXTURE_OVERRIDES` in `capture-baseline.ts`, prereg section 5.2).
 
 ## Measured on the VMs (2026-11-03)
 

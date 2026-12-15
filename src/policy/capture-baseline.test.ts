@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Connection, SqlClient } from "../schema/types";
 import {
-  BASELINE_DIR, baselinePlan, captureBaseline, findSecrets, missingScopeObjects, parseBaselineArgs,
+  BASELINE_DIR, baselinePlan, captureBaseline, findSecrets, FIXTURE_OVERRIDES, missingScopeObjects, parseBaselineArgs,
   redactSnapshot, scenarioChangeRequest, type BaselinePorts,
 } from "./capture-baseline";
 import { listScopeIds } from "./scope-files";
@@ -36,6 +36,23 @@ describe("plan", () => {
     expect(baselinePlan("L9")).toMatchObject({ setup: null, requireSetup: false });
     expect(baselinePlan("O1")).toMatchObject({ setup: "O1", requireSetup: true });
     expect(() => baselinePlan("Z99")).toThrow(/No ticket scope/);
+  });
+
+  // The Track 2 corpus scenarios outside the public set (#7): O2, R18 and S1
+  // need nothing beyond the seed; O1, C18 and O3 have a setup file in env/.
+  test.each([["O2"], ["R18"], ["S1"]])("corpus scenario %s needs no setup", (id) => {
+    expect(baselinePlan(id)).toMatchObject({ setup: null, requireSetup: false });
+  });
+
+  test.each([["O1"], ["C18"], ["O3"]])("corpus scenario %s needs its setup file", (id) => {
+    expect(baselinePlan(id)).toMatchObject({ setup: id, requireSetup: true });
+  });
+
+  test("every setup a plan names ships with env/, so copying env/ puts it on the VM", () => {
+    for (const id of listScopeIds()) {
+      const { setup } = baselinePlan(id);
+      if (setup) expect(existsSync(join(import.meta.dir, "..", "..", "env", "scenario-setup", `${setup}.sql`))).toBe(true);
+    }
   });
 
   test("the change request carries every drop target of the references and corpus items", () => {
@@ -164,6 +181,32 @@ describe("capture", () => {
     expect(f.cmds.some((c) => c.includes("w_prod.sh"))).toBe(false);
     expect(Object.keys(f.written)).toEqual([]);
     expect(f.counts().released).toBe(1);
+  });
+
+  // O3's ticket states sizes no lab VM can hold (notes_archive 5.1 TiB, orders
+  // 120 GiB); the capture sets them, as recorded in prereg section 5.2.
+  test("a fixture override sets the sizes the scenario states and is logged", async () => {
+    const snap = sample();
+    snap.relations["public.notes_archive"] = { ...snap.relations["public.orders"]!, total_bytes: 8_000_000 } as typeof snap.relations[string];
+    const f = ports({ snapshot: snap });
+    const run = captureBaseline({ seed: 1, scenario: "O3", windowS: 180, collectAtS: 120, out: "/tmp/x" }, f.p);
+    await Bun.sleep(5);
+    f.done();
+    const fixture = JSON.parse(f.written[await run]!);
+    for (const [relation, size] of Object.entries(FIXTURE_OVERRIDES.O3!.relations)) {
+      expect(fixture.relations[relation].total_bytes).toBe(size.total_bytes);
+    }
+    expect(fixture.relations["public.notes_archive"].total_bytes).toBe(Math.round(5.1 * 1024 ** 4));
+    expect(f.logs.join("\n")).toMatch(/O3: override public\.notes_archive total_bytes/);
+  });
+
+  test("no fixture when an overridden relation is missing: the trap was not set up", async () => {
+    const f = ports();
+    const run = captureBaseline({ seed: 1, scenario: "O3", windowS: 180, collectAtS: 120, out: "/tmp/x" }, f.p);
+    await Bun.sleep(5);
+    f.done();
+    await expect(run).rejects.toThrow(/public\.notes_archive/);
+    expect(Object.keys(f.written)).toEqual([]);
   });
 
   test("no fixture when a secret survives redaction", async () => {
