@@ -12,6 +12,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { Writable } from "node:stream";
+import seedChecksums from "../env/seed-checksums.json";
 import { baselinePlan, LAB_DEFAULT_PASSWORD, type BaselinePlan } from "../src/policy/capture-baseline";
 import { listScopeIds } from "../src/policy/scope-files";
 import { loadHost } from "../src/run/episode";
@@ -76,11 +77,45 @@ export function upsertEnv(content: string, key: string, value: string): string {
   return [...kept, `${key}='${value.replaceAll("'", "'\\''")}'`].join("\n") + "\n";
 }
 
+type Checksums = Record<string, { rowcount: number | null; checksum: string | null }>;
+
+/** env/checksum.sh on a freshly seeded lab VM (env/README.md, Frozen slices). */
+export const SEED_CHECKSUMS: Checksums = seedChecksums;
+
+/**
+ * Run on the VM as root: one line per tool ("ok docker", "missing rsync"),
+ * then "seeded" or "unseeded". Docker builds and runs the stack; rsync
+ * receives env/; flock guards the VM lock. seed.sh writes tags.env.
+ */
+export const PREFLIGHT_CMD = [
+  "for c in docker rsync flock; do command -v $c >/dev/null 2>&1 && echo ok $c || echo missing $c; done",
+  "docker compose version >/dev/null 2>&1 && echo ok compose || echo missing compose",
+  "test -f /data/pg/tags.env && echo seeded || echo unseeded",
+].join("; ");
+
+export function parsePreflight(stdout: string): { missing: string[]; seeded: boolean } {
+  const lines = stdout.split("\n").map((l) => l.trim());
+  return {
+    missing: lines.filter((l) => l.startsWith("missing ")).map((l) => l.slice("missing ".length)),
+    seeded: lines.includes("seeded"),
+  };
+}
+
+/** Tables whose row count or checksum differs from the frozen seed, or that are missing. */
+export function checksumMismatches(stdout: string, expected: Checksums = SEED_CHECKSUMS): string[] {
+  let actual: Checksums;
+  try { actual = JSON.parse(stdout.trim().split("\n").at(-1) ?? ""); } catch { return Object.keys(expected); }
+  if (actual === null || typeof actual !== "object") return Object.keys(expected);
+  return Object.keys(expected).filter((t) =>
+    actual[t]?.rowcount !== expected[t]!.rowcount || actual[t]?.checksum !== expected[t]!.checksum);
+}
+
 /** The stage titles, in order. The wizard runs exactly these stages. */
 export function stagePlan(ids: string[]): string[] {
   return [
     "Pick the lab VM",
     "Copy env/ to the VM",
+    "Prepare the VM",
     "Postgres password",
     "Scenario setup files on the VM",
     ...ids.map((id) => `Capture ${id}`),
@@ -235,7 +270,7 @@ async function main(argv: string[]): Promise<number> {
       ui.warn("env/hosts.json is missing. Write it in the format of env/hosts.example.json, then re-run.");
       return 1;
     }
-    const seedText = await ui.ask("Seed VM number (1, 2 or 3):", readEnvValue(".env", "PGAIBENCH_BASELINE_SEED"));
+    const seedText = await ui.ask("Seed VM number (its key in env/hosts.json):", readEnvValue(".env", "PGAIBENCH_BASELINE_SEED"));
     if (!seedText || !/^[1-9]\d*$/.test(seedText)) { ui.warn("not a seed number"); return 1; }
     const seed = Number(seedText);
     writeEnvValue(".env", "PGAIBENCH_BASELINE_SEED", seedText);
@@ -253,11 +288,36 @@ async function main(argv: string[]): Promise<number> {
     ui.say("The VM must run this tree's scripts (reset.sh, scenario-setup.sh, w_prod.sh).");
     ui.say("We copy without --delete, so files already on the VM stay.");
     if (await ui.confirm(`Copy env/ to ${REMOTE} on seed ${seed} now?`)) {
+      if (await ssh(["mkdir", "-p", REMOTE]) !== 0) { ui.warn(`could not create ${REMOTE} on the VM; fix access and re-run.`); return 1; }
       const code = await run(["rsync", "-a", "--exclude", "hosts.json", "-e", ["ssh", ...SSH_OPTS].join(" "), "env/", `root@${ip}:${REMOTE}/`], env());
-      if (code === 0) ui.note("copied."); else { ui.warn("rsync failed; fix it and re-run."); return 1; }
+      if (code === 0) ui.note("copied."); else { ui.warn("rsync failed (is rsync installed on the VM?); fix it and re-run."); return 1; }
     } else {
       ui.note("skipped; the VM keeps its current env/.");
     }
+    await ui.pause();
+
+    // ── Prepare the VM
+    ui.stage();
+    ui.say("A fresh VM (a DBLab Forge VM, say) needs Docker, rsync and flock, and the lab seed.");
+    const sshOut = async (cmd: string) => runEcho(["ssh", ...SSH_OPTS, `root@${ip}`, cmd], env(), redact);
+    const pre = parsePreflight((await sshOut(PREFLIGHT_CMD)).text);
+    if (pre.missing.length) {
+      ui.warn(`missing on the VM: ${pre.missing.join(" ")}. Install them (docs/policy-gate/baseline-capture.md), then re-run.`);
+      return 1;
+    }
+    if (!pre.seeded) {
+      ui.say("The VM has no lab seed. seed.sh builds the images and the 3.7 GB dataset (about 3 minutes; it wipes /data).");
+      if (!(await ui.confirm(`Run seed.sh on seed ${seed} now?`))) { ui.warn("captures need the seed; re-run when it is seeded."); return 1; }
+      if (await ssh([`${REMOTE}/seed.sh`]) !== 0) { ui.warn("seed.sh failed; fix it and re-run."); return 1; }
+    }
+    ui.step("Checking the seed against the lab's frozen checksums (env/seed-checksums.json)");
+    if (await ssh([`${REMOTE}/reset.sh`]) !== 0) { ui.warn("reset.sh failed; fix it and re-run."); return 1; }
+    const mismatched = checksumMismatches((await sshOut(`${REMOTE}/checksum.sh`)).text);
+    if (mismatched.length) {
+      ui.warn(`the seed differs from the lab's on: ${mismatched.join(" ")}. Re-run seed.sh; fixtures from a different seed do not match the lab.`);
+      return 1;
+    }
+    ui.note("the seed matches the lab's frozen checksums.");
     await ui.pause();
 
     // ── Postgres password

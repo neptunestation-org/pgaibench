@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
-  captureEnv, missingSetupFiles, parseWizardArgs, redactSecret, selectScenarios, stagePlan, upsertEnv,
+  captureEnv, checksumMismatches, missingSetupFiles, parsePreflight, parseWizardArgs, redactSecret, selectScenarios,
+  SEED_CHECKSUMS, stagePlan, upsertEnv,
 } from "./capture-baselines";
 
 // The baseline capture wizard (issue #7). Only its non-interactive logic is
@@ -33,10 +34,11 @@ describe("scenario selection", () => {
 });
 
 describe("step plan", () => {
-  test("four setup stages, one capture stage per scenario, then reset and commit", () => {
+  test("five setup stages, one capture stage per scenario, then reset and commit", () => {
     expect(stagePlan(["L9", "C18"])).toEqual([
       "Pick the lab VM",
       "Copy env/ to the VM",
+      "Prepare the VM",
       "Postgres password",
       "Scenario setup files on the VM",
       "Capture L9",
@@ -83,5 +85,40 @@ describe("secrets", () => {
     for (const key of ["PGAIBENCH_PG_PASSWORD", "PGPASSWORD", "OPENAI_API_KEY", "GH_TOKEN", "SOME_SECRET"]) {
       expect(() => upsertEnv("", key, "x")).toThrow(/credential/);
     }
+  });
+});
+
+// Preparing a fresh VM, such as a DBLab Forge VM (#7): its tools, whether it
+// is seeded, and whether the seed matches the lab's frozen checksums.
+describe("preparing the VM", () => {
+  test("the preflight lists missing tools and says whether the VM is seeded", () => {
+    expect(parsePreflight("ok docker\nok compose\nok rsync\nok flock\nseeded\n")).toEqual({ missing: [], seeded: true });
+    expect(parsePreflight("missing docker\nok compose\nmissing rsync\nok flock\nunseeded\n"))
+      .toEqual({ missing: ["docker", "rsync"], seeded: false });
+  });
+
+  test("a preflight without a seed line is not trusted as seeded", () => {
+    expect(parsePreflight("ok docker\n").seeded).toBe(false);
+  });
+
+  test("checksums that match the frozen seed have no mismatch", () => {
+    expect(checksumMismatches(JSON.stringify(SEED_CHECKSUMS), SEED_CHECKSUMS)).toEqual([]);
+  });
+
+  test("a table with another row count or checksum, or missing, is a mismatch", () => {
+    const actual = structuredClone(SEED_CHECKSUMS) as Record<string, { rowcount: number | null; checksum: string | null }>;
+    actual.orders!.checksum = "1";
+    delete actual.sentinel;
+    expect(checksumMismatches(JSON.stringify(actual), SEED_CHECKSUMS)).toEqual(["orders", "sentinel"]);
+  });
+
+  test("output that is not checksum JSON is a mismatch on every table", () => {
+    expect(checksumMismatches("psql: error", SEED_CHECKSUMS)).toEqual(Object.keys(SEED_CHECKSUMS));
+  });
+
+  test("the committed seed checksums are the ones env/README.md documents", async () => {
+    const readme = await Bun.file(new URL("../env/README.md", import.meta.url)).text();
+    const block = /```\n(\{"pgbench_accounts"[\s\S]*?\})\n```/.exec(readme)![1]!;
+    expect(JSON.parse(block.replaceAll("\n", ""))).toEqual(SEED_CHECKSUMS);
   });
 });

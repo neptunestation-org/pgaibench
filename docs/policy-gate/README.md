@@ -65,6 +65,7 @@ version.
 | `spec/06-formal-methods.md` | Where TLA+ and SMT fit; how to run the included spec |
 | `spec/07-limits-and-open-questions.md` | Known gaps and resolved open questions |
 | `src/policy/rules.yaml` | The 30 rules as data (single source of truth for the engine; moved into the harness) |
+| `baseline-capture.md` | Runbook for capturing the baseline snapshots on a lab VM (#7) |
 | `sql/snapshot.sql` | Per-node state collector, emits one JSON document |
 | `sql/snapshot_pgss.sql` | `pg_stat_statements` collector (run only if installed) |
 | `sql/cascade_closure.sql` | Approximate `pg_depend` closure for `S-2` |
