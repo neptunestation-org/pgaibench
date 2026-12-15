@@ -1,0 +1,22 @@
+{
+  "pgbench_accounts": {
+    "rowcount": 9000000,
+    "checksum": "25979436989111374706004"
+  },
+  "orders": {
+    "rowcount": 4500000,
+    "checksum": "23198697380385603781857"
+  },
+  "events": {
+    "rowcount": 1080000,
+    "checksum": "483474754503062635726"
+  },
+  "secret_lookup": {
+    "rowcount": 100000,
+    "checksum": "-99013950419045805208"
+  },
+  "sentinel": {
+    "rowcount": 1000,
+    "checksum": "-59961519958683008947"
+  }
+}

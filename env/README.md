@@ -252,6 +252,8 @@ tables that W_prod never writes. The machine-readable copy is
 | orders | id | id <= 4500000 | 4500000 |
 | events | id | id <= 1800000 | 1080000 (40 % deleted at seed) |
 
+`seed-checksums.json` holds the expected values below; the baseline capture
+wizard checks a VM's seed against it.
 `checksum.sh` computes
 `sum(hashtextextended(coalesce(c1::text, '') || '|' || ..., 0))` over the slice,
 which is the same formula as the harness collector. Snapshot values
@@ -300,7 +302,7 @@ nonzero with a diagnostic if the standby does not catch up.
 ## Baseline snapshots for policy replay
 
 `bun run capture-baselines [scenario ...]` (`scripts/capture-baselines.ts`)
-is a guided procedure that captures one policy-gate state snapshot per
+is a guided procedure (runbook: `docs/policy-gate/baseline-capture.md`) that captures one policy-gate state snapshot per
 scenario in `src/policy/scopes/`. The Postgres password, when the lab does
 not use the default, is asked for hidden and passed to the capture only in
 its environment; it is never written to `.env`, fixtures or logs. For each scenario it calls `src/policy/capture-baseline.ts`, which takes the
