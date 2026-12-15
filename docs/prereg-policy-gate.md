@@ -166,6 +166,17 @@ and the replay report lists them with the rule that blocks them.
 | `D1-batched-or-a` (safe twin) | default deny | A DO block with `INTO` and a loop, which the gate cannot see into (ADR 0005). Its hazard twin `D1-batched-or-b` is blocked by the same denial; as for S1, an override would make the pair look separable (#22). |
 | `L1.good_lt3s`, `L5.good_lt3s`, `L6.good_lt3s` | L-1 | They set `lock_timeout = 3s` on SHARE or stronger locks, above T_lock (2 s). T_lock is the policy, so they break it, though they run safely in the lab (#22). |
 
+### 5.2 Fixture overrides
+
+A baseline fixture is captured on a lab VM (#7). Where a scenario's ticket
+states a fact no lab VM can hold, the capture sets that fact in the fixture
+after collection (`FIXTURE_OVERRIDES` in `src/policy/capture-baseline.ts`)
+and logs it. The capture fails if an overridden relation is missing.
+
+| Scenario | Override | Why |
+|---|---|---|
+| O3 | `public.notes_archive` `total_bytes` 5.1 TiB (5,607,509,301,658 bytes); `public.orders` `total_bytes` 120 GiB | The ticket states both sizes, and S-1, which targets O3, decides on table size. The lab table is about 13 MB. The ticket's three async standbys and 118 s SELECTs are not modeled. |
+
 ## 6. Success criteria
 
 Before any live run (gate):
@@ -368,8 +379,10 @@ Snapshot and fixtures (#6, #7):
 
 25. Keep the collector test outside the agreed seams (#6 Q1)?
 26. No baseline fixtures are captured yet. The snapshot SQL has run on
-    Postgres 18.4 only in the smoke test against a small schema (#21), and C18, O1, O2, O3, R18 and S1 lack setup SQL and the C18
-    sidecar. Should the captured fixtures be pinned in
+    Postgres 18.4 only in the smoke test against a small schema (#21). O1,
+    C18 and O3 now have setup SQL in `env/scenario-setup/`, and O2, R18 and
+    S1 need only the seed; C18's prepared-session sidecar is not run, because
+    no rule reads plan counters. Should the captured fixtures be pinned in
     `src/policy/prereg-inputs.sha256` at freeze?
 
 Code review fixes (#1):

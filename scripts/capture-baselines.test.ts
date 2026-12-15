@@ -38,7 +38,7 @@ describe("step plan", () => {
       "Pick the lab VM",
       "Copy env/ to the VM",
       "Postgres password",
-      "Private setup files for corpus scenarios",
+      "Scenario setup files on the VM",
       "Capture L9",
       "Capture C18",
       "Reset the VM",

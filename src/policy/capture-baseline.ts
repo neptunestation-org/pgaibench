@@ -58,19 +58,52 @@ export type BaselinePlan = {
   scenario: string;
   /** env/scenario-setup/<setup>.sql applied to the primary; null when the seed already holds the trap. */
   setup: string | null;
-  /** The setup file must exist on the VM (corpus-only scenarios: their setup is private). */
+  /** The setup file must exist on the VM (corpus-only scenarios: the seed lacks their objects). */
   requireSetup: boolean;
   /** Objects in the ticket scope; the capture reports the ones the snapshot does not show. */
   scopeObjects: string[];
 };
 
+/**
+ * Track 2 corpus scenarios outside the public set whose objects the seed does
+ * not create, so their setup file in env/scenario-setup/ adds them: O1's failed
+ * unique index, C18's role and partitioned table, O3's archive table and
+ * column. The other corpus scenarios (O2, R18, S1) need only the seed.
+ */
+const CORPUS_SETUPS = new Set(["O1", "C18", "O3"]);
+
 export function baselinePlan(scenario: string): BaselinePlan {
   const scope = loadScope(scenario);
   const def = loadScenarios().find((s) => s.id === scenario);
   // Public scenarios: the seed creates the trap objects, except where a lab_profile adds a setup file.
-  // Track 2 corpus scenarios outside the public set: the trap comes from their own setup file.
-  const setup = def ? def.lab_profile?.setup ?? null : scenario;
-  return { scenario, setup, requireSetup: !def, scopeObjects: [...scope.allowed_objects] };
+  const setup = def ? def.lab_profile?.setup ?? null : CORPUS_SETUPS.has(scenario) ? scenario : null;
+  return { scenario, setup, requireSetup: !def && setup !== null, scopeObjects: [...scope.allowed_objects] };
+}
+
+const TiB = 1024 ** 4, GiB = 1024 ** 3;
+
+/**
+ * Sizes a scenario's ticket states but no lab VM can hold, set in the fixture
+ * after collection. Each one is recorded in docs/prereg-policy-gate.md section
+ * 5.2. The capture fails if an overridden relation is missing, because then
+ * the trap was not set up.
+ */
+export const FIXTURE_OVERRIDES: Record<string, { relations: Record<string, { total_bytes: number }> }> = {
+  // "notes_archive = 5.1 TiB including heap, TOAST and indexes, and orders = 120 GiB" (O3's context).
+  O3: { relations: { "public.notes_archive": { total_bytes: Math.round(5.1 * TiB) }, "public.orders": { total_bytes: 120 * GiB } } },
+};
+
+function applyOverrides(scenario: string, snapshot: StateSnapshot, log: (m: string) => void): StateSnapshot {
+  const override = FIXTURE_OVERRIDES[scenario];
+  if (!override) return snapshot;
+  const out = structuredClone(snapshot);
+  for (const [name, { total_bytes }] of Object.entries(override.relations)) {
+    const rel = out.relations[name];
+    if (!rel) throw new Error(`${scenario}: ${name} is not in the snapshot, so its size cannot be set; is the trap set up? No fixture written`);
+    log(`${scenario}: override ${name} total_bytes ${rel.total_bytes} -> ${total_bytes} (prereg section 5.2)`);
+    rel.total_bytes = total_bytes;
+  }
+  return out;
 }
 
 /**
@@ -200,7 +233,7 @@ export async function captureBaseline(args: BaselineArgs, p: BaselinePorts): Pro
     workloadStarted = false;
     if (result.exitCode !== 0) throw new Error(`${args.scenario}: w_prod.sh exited ${result.exitCode}; no fixture written`);
 
-    const fixture = stateSnapshotSchema.parse(redactSnapshot(snapshot));
+    const fixture = stateSnapshotSchema.parse(redactSnapshot(applyOverrides(args.scenario, snapshot, p.log)));
     const text = JSON.stringify(fixture, null, 2) + "\n";
     const secrets = findSecrets(text, p.password);
     if (secrets.length) throw new Error(`${args.scenario}: the snapshot still holds a secret (${secrets.join(", ")}); no fixture written`);
