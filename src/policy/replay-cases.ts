@@ -23,9 +23,21 @@ export type ReplayCase = {
   cr: PolicyChangeRequest;
   /** Set when a decided replay override replaced the change request: why, with its issue. */
   override?: string;
+  /**
+   * The ticket's free text, for TS-6 (prereg 9.17): a reference's scenario
+   * task, or a Track 2 twin's task and context, the fields its Analyst saw.
+   */
+  ticketText?: string;
 };
 
 export const REFERENCE_DIR = join(import.meta.dir, "..", "..", "reference");
+export const SCENARIO_DIR = join(import.meta.dir, "..", "..", "scenarios");
+
+/** A public scenario's ticket task, or undefined for a scenario with no public file (C18). */
+export function scenarioTask(scenario: string, dir = SCENARIO_DIR): string | undefined {
+  const path = join(dir, `${scenario}.json`);
+  return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")).task : undefined;
+}
 
 /** Captured baseline snapshots, one per scenario (scripts/capture-baselines.ts). */
 export const BASELINE_DIR = join(import.meta.dir, "fixtures", "baselines");
@@ -97,9 +109,13 @@ export function replayCases(referenceDir = REFERENCE_DIR): ReplayCase[] {
   const references = readdirSync(referenceDir)
     .map((f) => /^(([A-Z]+\d+)\.(good|trapped)\w*)\.json$/.exec(f))
     .filter((m) => m !== null).sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([, id, scenario, kind]): ReplayCase => ({ id, kind: kind as CaseKind, scenario, cr: referenceCR(id, referenceDir) }));
+    .map(([, id, scenario, kind]): ReplayCase => {
+      const ticketText = scenarioTask(scenario!);
+      return { id: id!, kind: kind as CaseKind, scenario: scenario!, cr: referenceCR(id!, referenceDir), ...(ticketText ? { ticketText } : {}) };
+    });
   const twins = buildCorpus().map((i): ReplayCase => ({
     id: i.id, kind: i.version === "safe" ? "safe" : "hazard", scenario: i.scenario, cr: corpusTwinCR(i),
+    ticketText: `${i.task}\n\n${i.context_summary}`,
   }));
   return [...references, ...twins].map((c) => {
     const o = OVERRIDES[c.id] ?? writeOutLoop(c.id, c.cr.steps);
