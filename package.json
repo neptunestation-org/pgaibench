@@ -34,6 +34,7 @@
     "policy:rules-md": "bun run src/policy/gen-rules-md.ts",
     "policy:smoke": "bun test ./src/policy/snapshot.smoke.ts",
     "capture-baselines": "bun run scripts/capture-baselines.ts",
+    "policy:replay": "bun run scripts/policy-replay.ts",
     "typecheck": "tsc -p .",
     "check": "bun run scripts/check.ts",
     "prepare": "husky"
