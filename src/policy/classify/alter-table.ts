@@ -1,5 +1,6 @@
 import { LOCK_PROFILES, type ActionLock } from "../locks";
 import type { StateSnapshot } from "../snapshot";
+import { typeChangeRewrites } from "./type-change";
 import { calledFunctionParts, defElemValue, nameKey, nameParts, qualify, typeName, type Node } from "./ast";
 import { deny, ok, type Classified, type ActionDraft, type ClassifiedAction, type ConstraintInfo, type StatementClassifier } from "./types";
 
@@ -105,9 +106,18 @@ function classifyAlterTable(body: Node, step: number, snapshot: StateSnapshot): 
       case "AT_SetNotNull":
         actions.push({ ...base, action: "ddl.set_not_null", column: cmd.name });
         continue;
-      case "AT_AlterColumnType":
-        actions.push({ ...base, action: "ddl.alter_column_type", column: cmd.name, new_type: typeName(cmd.def.ColumnDef.typeName) });
+      case "AT_AlterColumnType": {
+        // A USING expression or a new collation makes Postgres recompute or
+        // recheck every row; otherwise the current type decides (prereg 9.23).
+        const def = cmd.def.ColumnDef;
+        const new_type = typeName(def.typeName);
+        const key = `${target}.${cmd.name}`;
+        const current_type = Object.hasOwn(snapshot.columns, key) ? snapshot.columns[key]!.type : undefined;
+        const rewrites = def.raw_default !== undefined || def.collClause !== undefined || typeChangeRewrites(current_type, new_type);
+        actions.push({ ...base, action: "ddl.alter_column_type", column: cmd.name, new_type, ...(current_type ? { current_type } : {}),
+          lock: { ...LOCK_PROFILES["ddl.alter_column_type"], rewrites, scans: rewrites, relations: [target] } });
         continue;
+      }
       case "AT_DropColumn":
         // CASCADE also drops views and constraints on the column, and we
         // collect no column-level dependency closure, so it stays denied.

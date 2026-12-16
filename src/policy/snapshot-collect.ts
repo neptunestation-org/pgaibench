@@ -2,14 +2,15 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { SqlClient } from "../schema/types";
 import type { PolicyChangeRequest } from "./classify";
-import { calledFunctionParts, nameKey, nameParts } from "./classify/ast";
+import { DEFAULT_SCHEMA, calledFunctionParts, nameKey, nameParts } from "./classify/ast";
 import { loadParser, parseSql } from "./parse";
 import { stateSnapshotSchema, type StateSnapshot } from "./snapshot";
 
 // The snapshot collector (issue #6). It runs the design pack's SQL on both
 // nodes, plus, on the primary, the CASCADE closure query for each drop target
 // in the change request, the volatility query for each function it calls
-// (#51) and the domain query for each type its ADD COLUMNs use, and returns
+// (#51), the domain query for each type its ADD COLUMNs use and the column
+// type query for each column its ALTER COLUMN TYPEs change (prereg 9.23), and returns
 // one validated state snapshot. Read-only.
 // Connections come from the caller, e.g. createClient() in src/telemetry/collect.ts.
 
@@ -19,6 +20,7 @@ const sqlFile = (name: string) => readFileSync(join(SQL_DIR, name), "utf8");
 // cascade_closure.sql is written for psql variables; we bind them as parameters.
 const CASCADE_SQL = () => sqlFile("cascade_closure.sql").replaceAll(":'refclass'", "$1::text").replaceAll(":'target'", "$2::text");
 const TYPE_DOMAIN_SQL = () => sqlFile("type_domain.sql").replaceAll(":'schema'", "$1::text").replaceAll(":'name'", "$2::text");
+const COLUMN_TYPE_SQL = () => sqlFile("column_type.sql").replaceAll(":'schema'", "$1::text").replaceAll(":'table'", "$2::text").replaceAll(":'column'", "$3::text");
 const VOLATILITY_SQL = () => sqlFile("function_volatility.sql").replaceAll(":'schema'", "$1::text").replaceAll(":'name'", "$2::text");
 const PGSS_INSTALLED_SQL = "SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_stat_statements') AS installed";
 
@@ -157,6 +159,26 @@ function addedColumnTypes(stmts: Raw[]): string[][] {
   return out;
 }
 
+type ColumnLookup = { key: string; schema: string; table: string; column: string };
+
+/** Each column an ALTER COLUMN TYPE changes, keyed as the classifier names it ("public.orders.note"). */
+function alteredColumns(stmts: Raw[]): ColumnLookup[] {
+  const out = new Map<string, ColumnLookup>();
+  for (const stmt of stmts) {
+    const body = stmt.AlterTableStmt;
+    if (!body || body.objtype !== "OBJECT_TABLE") continue;
+    const schema: string = body.relation.schemaname ?? DEFAULT_SCHEMA;
+    const table: string = body.relation.relname;
+    for (const cmd of (body.cmds ?? []) as Raw[]) {
+      if (cmd.AlterTableCmd?.subtype !== "AT_AlterColumnType") continue;
+      const column: string = cmd.AlterTableCmd.name;
+      const key = `${schema}.${table}.${column}`;
+      if (!out.has(key)) out.set(key, { key, schema, table, column });
+    }
+  }
+  return [...out.values()];
+}
+
 /**
  * Collect a validated state snapshot from both nodes. The change request names
  * the drop targets whose CASCADE closures the snapshot carries.
@@ -188,6 +210,12 @@ export async function collectSnapshot(
     const [row] = await connections.primary.unsafe(typeSql, [schema, name]);
     if (row && row.constrained_domain !== null) types[key] = { constrained_domain: row.constrained_domain };
   }
+  const columns: Record<string, unknown> = {};
+  const columnSql = COLUMN_TYPE_SQL();
+  for (const { key, schema, table, column } of alteredColumns(stmts)) {
+    const [row] = await connections.primary.unsafe(columnSql, [schema, table, column]);
+    if (row?.column_type) columns[key] = { type: row.column_type };
+  }
   return stateSnapshotSchema.parse({
     collected_at: primary.raw.collected_at,
     usage_window_start: options.usageWindowStart.toISOString(),
@@ -199,5 +227,6 @@ export async function collectSnapshot(
     cascade,
     functions,
     types,
+    columns,
   });
 }

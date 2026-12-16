@@ -68,6 +68,7 @@ export type SnapshotFixture = {
   cascade?: StateSnapshot["cascade"];
   functions?: StateSnapshot["functions"];
   types?: StateSnapshot["types"];
+  columns?: StateSnapshot["columns"];
 };
 
 function node(role: "primary" | "standby", collectedAt: string, shared: Record<string, Setting>, o: NodeOverrides = {}): NodeSnapshot {
@@ -104,5 +105,6 @@ export function snapshotFixture(f: SnapshotFixture = {}): StateSnapshot {
     cascade: f.cascade ?? {},
     functions: f.functions ?? {},
     types: f.types ?? {},
+    columns: f.columns ?? {},
   });
 }

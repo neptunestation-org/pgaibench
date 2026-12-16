@@ -46,3 +46,7 @@ ANALYZE;
 SET enable_seqscan = off;
 SELECT count(*) FROM public.orders WHERE status = 'new';
 RESET enable_seqscan;
+-- Columns whose type changes the smoke test makes (prereg 9.23).
+CREATE TYPE public.mood AS ENUM ('ok');
+CREATE TABLE public.typed (v varchar(40), c char(10), n numeric(10,2), ts timestamp(3), i int4, j json, a int4[], k cidr, m public.mood);
+INSERT INTO public.typed VALUES ('v', 'c', 1.5, now(), 1, '{}', '{1}', '10.0.0.0/8', 'ok');

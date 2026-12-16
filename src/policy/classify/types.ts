@@ -53,8 +53,11 @@ type ActionPayloads = [
    * longer counts.
    */
   { action: "ddl.set_not_null"; column: string; proof_step?: number; dropped_constraints?: string[] },
-  /** The column and its new type as written, e.g. "float8" or "varchar(20)". */
-  { action: "ddl.alter_column_type"; column: string; new_type: string },
+  /**
+   * The column and its new type as written, e.g. "float8" or "varchar(20)", and
+   * its current type from the snapshot when the snapshot has it (prereg 9.23).
+   */
+  { action: "ddl.alter_column_type"; column: string; new_type: string; current_type?: string },
   /** The constraint an ADD CONSTRAINT or VALIDATE CONSTRAINT acts on. */
   { action: "ddl.add_check_not_valid" | "ddl.add_constraint_validating" | "ddl.validate_constraint" | "ddl.drop_constraint"; constraint: ConstraintInfo },
   /** Table privileges revoked, e.g. ["insert", "update (status)"] or ["all"], and from whom ("PUBLIC" or role names). */

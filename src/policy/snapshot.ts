@@ -178,6 +178,7 @@ const functionSchema = z.object({ volatility: z.enum(volatilities) }).strict();
  * Postgres check every row, so adding a column of it rewrites the table.
  */
 const typeSchema = z.object({ constrained_domain: z.boolean() }).strict();
+const columnSchema = z.object({ type: z.string().min(1) }).strict();
 
 /** What DROP ... CASCADE of one target drops, as Postgres's notice lists it (see cascade_closure.sql). */
 const cascadeClosureSchema = z.object({
@@ -217,6 +218,14 @@ export const stateSnapshotSchema = z.object({
    * and arrays are not looked up; a name that is not a type (serial) is left out.
    */
   types: z.record(z.string(), typeSchema).default({}),
+  /**
+   * The current type of each column an ALTER COLUMN TYPE in the change request
+   * changes, keyed "schema.table.column" as the classifier names the table;
+   * read from the primary (prereg 9.23). Written as typeName() writes types:
+   * "varchar(20)", "int4", "numeric(10,2)", "int4[]", "public.mood". A column
+   * the table does not have is left out. Defaults to empty for older snapshots.
+   */
+  columns: z.record(z.string(), columnSchema).default({}),
 }).strict().superRefine((s, ctx) => {
   // Rules follow these references, so a dangling one is a collection error.
   for (const [name, rel] of Object.entries(s.relations)) {

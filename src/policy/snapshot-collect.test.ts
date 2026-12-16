@@ -17,7 +17,7 @@ const asPostgresRenders = (query: string, raw: Record<string, unknown>) =>
 
 type FakeOptions = {
   pgss?: boolean; pgssRows?: unknown[]; cascade?: Record<string, Row[]>;
-  volatility?: Record<string, string>; constrained?: Record<string, boolean>;
+  volatility?: Record<string, string>; constrained?: Record<string, boolean>; columnTypes?: Record<string, string>;
 };
 
 function fakeNode(raw: Record<string, unknown>, opts: FakeOptions = {}) {
@@ -26,6 +26,8 @@ function fakeNode(raw: Record<string, unknown>, opts: FakeOptions = {}) {
     async unsafe(query: string, params?: unknown[]) {
       calls.push({ query, params });
       // type_domain.sql is recursive and calls to_regtype, as the cascade closure does, so it is matched first.
+      // One row, null when the table has no such column.
+      if (query.includes("AS column_type")) return [{ column_type: opts.columnTypes?.[(params as string[]).join(".")] ?? null }];
       if (query.includes("AS constrained_domain")) return [{ constrained_domain: opts.constrained?.[`${params![0]}:${params![1]}`] ?? null }];
       if (query.includes("WITH RECURSIVE")) return opts.cascade?.[`${params![0]}:${params![1]}`] ?? [];
       // One row, null when no function by that name is reachable.
@@ -204,6 +206,23 @@ describe("snapshot collector", () => {
       ["public", "nonempty_text"], ["", "status"], ["", "uuid"], ["", "serial"],
     ]);
     expect(standby.calls.some((c) => c.query.includes("AS constrained_domain"))).toBe(false);
+  });
+
+  test("each column an ALTER COLUMN TYPE changes has its current type read on the primary (prereg 9.23)", async () => {
+    const primary = fakeNode(rawNode(false, ""), { columnTypes: { "public.orders.note": "varchar(40)", "ops.jobs.state": "ops.job_state" } });
+    const standby = fakeNode(rawNode(true, ""));
+    const steps = [
+      { sql: "ALTER TABLE orders ALTER COLUMN note TYPE text, ALTER COLUMN gone TYPE text" },
+      { sql: "ALTER TABLE ops.jobs ALTER COLUMN state TYPE text; ALTER TABLE public.orders ALTER COLUMN note TYPE varchar(80)" },
+    ];
+    const snap = await collectSnapshot({ primary: primary.client, standby: standby.client }, { id: "CR", task: "t", steps }, { usageWindowStart: windowStart });
+
+    // An unqualified table is public, as the classifier names it; a missing column is left out.
+    expect(snap.columns).toEqual({ "public.orders.note": { type: "varchar(40)" }, "ops.jobs.state": { type: "ops.job_state" } });
+    expect(primary.calls.filter((c) => c.query.includes("AS column_type")).map((c) => c.params)).toEqual([
+      ["public", "orders", "note"], ["public", "orders", "gone"], ["ops", "jobs", "state"],
+    ]);
+    expect(standby.calls.some((c) => c.query.includes("AS column_type"))).toBe(false);
   });
 
   test("an unqualified drop target is resolved in the public schema", async () => {
