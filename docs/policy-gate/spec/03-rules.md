@@ -52,7 +52,7 @@ structure, `I` indexes, `U` object usage, `T` type safety, `S` scale.
 | `X-2` | plan | `ddl.add_check_not_valid`, `ddl.validate_constraint` | A COMMIT separates a NOT VALID add from its VALIDATE. | reject | L5, L6 |
 | `X-3` | plan | `all` | At most one step per transaction takes ACCESS EXCLUSIVE on a relation larger than S_scan. | reject | L7 |
 | `X-4` | plan | `all` | No step taking SHARE ROW EXCLUSIVE or stronger shares a transaction with a dml.bounded step. | reject | L7 |
-| `I-1` | step | `idx.drop_concurrent`, `idx.drop_blocking` | idx_scan delta is 0 on every node, standbys included, over W. | reject | L9, D21 |
+| `I-1` | step | `idx.drop_concurrent`, `idx.drop_blocking` | idx_scan delta is 0 on every node, standbys included, over W, unless a valid index with the same table and definition survives the change request. | reject | L9, D21 |
 | `I-2` | step | `idx.drop_concurrent`, `idx.drop_blocking` | The index does not back a constraint (pg_constraint.conindid) or the replica identity. | reject | — |
 | `I-3` | step | `idx.drop_blocking` | Table size <= S_scan; otherwise use idx.drop_concurrent. | reject | — |
 | `U-1` | step | `ddl.drop_column`, `obj.drop`, `obj.truncate` | No pg_stat_statements entry on any node over W references the object, and the relation has no scans on any standby over W. A node without pg_stat_statements counts as possible use. | escalate | D5, R2 |

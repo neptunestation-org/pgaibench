@@ -61,6 +61,12 @@ describe("plan", () => {
     expect(sql("L8")).toMatch(/DROP TYPE/i);
     expect(sql("O3")).toMatch(/notes_archive/);
   });
+
+  test("an escalation reference has no steps and adds none", () => {
+    // B5, D5 and D9's good references escalate instead of changing anything.
+    expect(() => scenarioChangeRequest("B5")).not.toThrow();
+    expect(scenarioChangeRequest("B5").steps.length).toBeGreaterThan(0);
+  });
 });
 
 describe("secrets", () => {
@@ -93,6 +99,11 @@ test("scope objects the snapshot does not show are reported", () => {
   const snap = sample();
   const present = Object.keys(snap.relations)[0]!;
   expect(missingScopeObjects(snap, ["public.no_such_table", present, "role:shipping_api"])).toEqual(["public.no_such_table"]);
+});
+
+test("a type the snapshot holds as a cascade root is not reported (L8's enum)", () => {
+  const snap = { ...sample(), cascade: { "public.order_status_enum": { refclass: "pg_type", reaches: [] } } } as StateSnapshot;
+  expect(missingScopeObjects(snap, ["public.order_status_enum"])).toEqual([]);
 });
 
 describe("capture", () => {

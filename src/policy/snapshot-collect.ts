@@ -89,7 +89,7 @@ function relations(raw: Raw) {
   for (const i of raw.indexes as Raw[]) {
     out[i.index] = {
       kind: "index", table: i.table, total_bytes: i.total_bytes, valid: i.valid,
-      primary: i.primary, unique: i.unique, replica_identity: i.replident,
+      primary: i.primary, unique: i.unique, replica_identity: i.replident, definition: i.definition,
     };
   }
   return out;

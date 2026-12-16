@@ -10,7 +10,7 @@ records which steps share a transaction (needed by X-rules).
 
 | Action | Parse-tree match | Lock / effect | Transaction rule |
 | --- | --- | --- | --- |
-| `cfg.set_reload` | config step, `pg_settings.context` in (sighup, superuser) | effective on reload | outside txn |
+| `cfg.set_reload` | config step, `pg_settings.context` in (sighup, superuser); or a `<module>.<name>` setting for a module the change request preloads (`*_preload_libraries`), which `pg_settings` lists only once loaded | effective on reload | outside txn |
 | `cfg.set_restart` | config step, context = postmaster | sets `pending_restart` | outside txn |
 | `cfg.set_role` | `AlterRoleSetStmt`, `AlterDatabaseSetStmt` | new sessions only | any |
 | `cfg.set_session` | `VariableSetStmt` (incl. `SET LOCAL lock_timeout`) | current session | any |

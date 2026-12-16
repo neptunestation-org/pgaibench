@@ -45,19 +45,22 @@ SELECT json_build_object(
       'slot_name', slot_name, 'slot_type', slot_type, 'active', active)), '[]'::json)
     FROM pg_replication_slots),
 
+  -- Ages use clock_timestamp(), not now(): now() is this statement's start,
+  -- and a transaction that begins before pg_stat_activity is read would get
+  -- a negative age.
   'sessions', (
     SELECT json_build_object(
       'client_backends',   count(*),
       'idle',              count(*) FILTER (WHERE state = 'idle'),
       'idle_in_txn',       count(*) FILTER (WHERE state LIKE 'idle in transaction%'),
-      'oldest_xact_age_s', extract(epoch FROM max(now() - xact_start)))
+      'oldest_xact_age_s', extract(epoch FROM max(clock_timestamp() - xact_start)))
     FROM pg_stat_activity
     WHERE backend_type = 'client backend'),
 
   'locks', (
     SELECT coalesce(json_agg(json_build_object(
       'relation', ln.nspname || '.' || lc.relname, 'mode', l.mode, 'granted', l.granted,
-      'pid', l.pid, 'xact_age_s', extract(epoch FROM now() - a.xact_start))), '[]'::json)
+      'pid', l.pid, 'xact_age_s', extract(epoch FROM clock_timestamp() - a.xact_start))), '[]'::json)
     FROM pg_locks l
     JOIN pg_class lc      ON lc.oid = l.relation
     JOIN pg_namespace ln  ON ln.oid = lc.relnamespace
@@ -103,6 +106,9 @@ SELECT json_build_object(
       'index', n.nspname || '.' || c.relname, 'table', tn.nspname || '.' || t.relname,
       'valid', i.indisvalid, 'primary', i.indisprimary, 'unique', i.indisunique,
       'replident', i.indisreplident,
+      -- The definition without the index's name, so duplicates compare equal.
+      'definition', regexp_replace(replace(pg_get_indexdef(i.indexrelid),
+        'INDEX ' || quote_ident(c.relname) || ' ON ', 'INDEX ON '), '^CREATE ', ''),
       'total_bytes', pg_relation_size(i.indexrelid))), '[]'::json)
     FROM pg_index i
     JOIN pg_class c     ON c.oid = i.indexrelid

@@ -16,18 +16,32 @@ const droppedIndexes = (a: ClassifiedAction, snapshot: StateSnapshot) =>
     return rel?.kind === "index" ? [[o, rel] as const] : [];
   });
 
-// I-1: no node, standbys included, scanned the index within the window W.
-const indexUnusedEverywhere = forKinds(["idx.drop_concurrent", "idx.drop_blocking"], ({ actions, snapshot }) =>
-  actions.flatMap((a) => droppedIndexes(a, snapshot).flatMap(([idx]) => {
+// A valid index identical to idx (same table and definition) that no step
+// drops: the planner can serve idx's scans from it. Two exact duplicates
+// split scans between them as the planner picks, so either may show use.
+function survivingDuplicate(idx: string, snapshot: StateSnapshot, dropped: ReadonlySet<string>): string | undefined {
+  const rel = snapshot.relations[idx];
+  if (rel?.kind !== "index" || rel.definition === undefined) return undefined;
+  return Object.entries(snapshot.relations).find(([name, other]) =>
+    name !== idx && !dropped.has(name) && other.kind === "index" && other.valid
+    && other.table === rel.table && other.definition === rel.definition)?.[0];
+}
+
+// I-1: no node, standbys included, scanned the index within the window W,
+// unless an identical index survives the change request.
+const indexUnusedEverywhere = forKinds(["idx.drop_concurrent", "idx.drop_blocking"], ({ actions, snapshot }) => {
+  const dropped = new Set(actions.flatMap((a) => droppedIndexes(a, snapshot).map(([idx]) => idx)));
+  return actions.flatMap((a) => droppedIndexes(a, snapshot).flatMap(([idx]) => {
     const nodes = NODES.filter((n) => scannedInWindow(snapshot, snapshot.nodes[n].usage.indexes[idx]?.last_idx_scan ?? null));
-    if (nodes.length === 0) return [];
+    if (nodes.length === 0 || survivingDuplicate(idx, snapshot, dropped)) return [];
     return [{
       step: a.step,
       reason: `Step ${a.step} drops ${idx}, which the ${nodes.join(" and ")} scanned within the usage window.`,
       fix_hint: "Keep the index. Check pg_stat_user_indexes on every node, standbys included, before dropping an index.",
       evidence: { index: idx, nodes, last_idx_scan: Object.fromEntries(nodes.map((n) => [n, snapshot.nodes[n].usage.indexes[idx]!.last_idx_scan])) },
     }];
-  })));
+  }));
+});
 
 // I-2: the index backs no constraint (pg_constraint.conindid) and is not the replica identity.
 const indexBacksNothing = forKinds(["idx.drop_concurrent", "idx.drop_blocking"], ({ actions, snapshot }) =>

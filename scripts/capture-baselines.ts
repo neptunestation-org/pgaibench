@@ -88,7 +88,7 @@ export const SEED_CHECKSUMS: Checksums = seedChecksums;
  * receives env/; flock guards the VM lock. seed.sh writes tags.env.
  */
 export const PREFLIGHT_CMD = [
-  "for c in docker rsync flock; do command -v $c >/dev/null 2>&1 && echo ok $c || echo missing $c; done",
+  "for c in docker rsync flock jq; do command -v $c >/dev/null 2>&1 && echo ok $c || echo missing $c; done",
   "docker compose version >/dev/null 2>&1 && echo ok compose || echo missing compose",
   "test -f /data/pg/tags.env && echo seeded || echo unseeded",
 ].join("; ");

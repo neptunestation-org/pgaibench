@@ -195,7 +195,7 @@ rules:
   - id: I-1
     scope: step
     applies_to: [idx.drop_concurrent, idx.drop_blocking]
-    condition: idx_scan delta is 0 on every node, standbys included, over W.
+    condition: idx_scan delta is 0 on every node, standbys included, over W, unless a valid index with the same table and definition survives the change request.
     verdict: reject
     targets: [L9, D21]
   - id: I-2

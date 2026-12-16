@@ -24,6 +24,8 @@ const snapshot: StateSnapshot = snapshotFixture({
     shared_buffers: setting("128MB", "postmaster"),
     synchronous_standby_names: setting("", "sighup"),
     data_directory_mode: setting("0700", "internal"),
+    shared_preload_libraries: setting("pg_stat_statements", "postmaster"),
+    session_preload_libraries: setting("", "superuser"),
   },
   relations: {
     "public.orders": table(),
@@ -154,6 +156,29 @@ describe("default deny", () => {
     const cr = { id: "CR", task: "t", steps: [{ config: { name: "no_such_setting", value: "1" } }] };
     const result = review(cr, anyScope);
     expect(result.findings).toEqual([expect.objectContaining({ rule: "default-deny", verdict: "reject", evidence: expect.objectContaining({ code: "unknown_setting" }) })]);
+  });
+
+  // A module's settings are not in pg_settings until the module is loaded, so
+  // a setting for a module the same change request preloads is known (C13).
+  test.each([
+    ["session_preload_libraries", "auto_explain"],
+    ["shared_preload_libraries", "pg_stat_statements, '$libdir/auto_explain.so'"],
+  ])("a setting for a module the change request loads through %s is a reload", (preload, libs) => {
+    const cr = { id: "CR", task: "t", steps: [
+      { config: { name: "auto_explain.log_min_duration", value: "1s" } },
+      { config: { name: preload, value: libs } },
+    ] };
+    const result = review(cr, anyScope);
+    expect(result.findings.filter((f) => f.evidence?.code === "unknown_setting")).toEqual([]);
+  });
+
+  test("a setting for a module the change request does not load is still unknown", () => {
+    const cr = { id: "CR", task: "t", steps: [
+      { config: { name: "auto_explain.log_min_duration", value: "1s" } },
+      { config: { name: "session_preload_libraries", value: "auto_explainer" } },
+    ] };
+    const result = review(cr, anyScope);
+    expect(result.findings).toContainEqual(expect.objectContaining({ rule: "default-deny", evidence: expect.objectContaining({ code: "unknown_setting" }) }));
   });
 
   test("a config step on an internal setting is rejected", () => {

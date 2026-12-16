@@ -4,7 +4,7 @@ import { parseSql } from "../parse";
 import type { StateSnapshot } from "../snapshot";
 import { ALTER_TABLE_STATEMENTS, markNotNullProofs } from "./alter-table";
 import type { Node } from "./ast";
-import { classifyConfig } from "./config";
+import { classifyConfig, preloadedModules } from "./config";
 import { DENIED_STATEMENTS } from "./denied";
 import { DO_STATEMENTS, plainDoBody } from "./do-block";
 import { LOCK_STATEMENTS } from "./lock-table";
@@ -83,6 +83,7 @@ export function classify(cr: PolicyChangeRequest, snapshot: StateSnapshot): Clas
     out.denials.push(...c.denials);
   };
   const tracker = new TxnTracker();
+  const modules = preloadedModules(cr.steps);
   cr.steps.forEach((raw, step) => {
     if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
       add(unannotated(deny(step, "malformed_step", `Step ${step} is not a step object.`, "Write each step as a SQL step or a config step.", { value: raw }), step));
@@ -118,7 +119,7 @@ export function classify(cr: PolicyChangeRequest, snapshot: StateSnapshot): Clas
       }
       tracker.endStep();
     } else if ("config" in s && typeof s.config?.name === "string") {
-      add(annotate(classifyConfig(s, step, snapshot), tracker.config(), undefined));
+      add(annotate(classifyConfig(s, step, snapshot, modules), tracker.config(), undefined));
     } else {
       add(unannotated(deny(step, "unknown_statement", `Step ${step} is not a SQL step or a config step.`,
         "Use only SQL steps and config steps.", { statement: Object.keys(s as object)[0] }), step));
