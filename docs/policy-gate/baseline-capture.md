@@ -23,7 +23,7 @@ the same stack as Track 2. We ask the VM provider for:
 | OS | Ubuntu 24.04 |
 | Access | SSH as root with our public key |
 | Network | outbound HTTPS, to pull `postgres:18.4` and `18.6` from Docker Hub and pg_cron from the PGDG apt repository; no inbound port besides SSH |
-| Tools | Docker with the compose plugin, rsync, flock (section 3 installs them) |
+| Tools | Docker with the compose plugin, rsync, flock, jq (section 3 installs them) |
 | Exclusive use | nothing else runs on it during the capture: each scenario resets the stack |
 | Time | about 3 hours for a full capture, plus setup |
 
@@ -49,12 +49,12 @@ On Ubuntu 24.04, as root:
 
 ```bash
 apt-get update
-apt-get install -y docker.io docker-compose-v2 rsync
+apt-get install -y docker.io docker-compose-v2 rsync jq
 systemctl enable --now docker
 ```
 
 flock is part of util-linux, which Ubuntu installs by default. The wizard's
-"Prepare the VM" stage checks all four tools and stops if one is missing.
+"Prepare the VM" stage checks all five tools and stops if one is missing.
 
 ## 4. Run the wizard
 

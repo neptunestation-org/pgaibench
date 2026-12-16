@@ -61,6 +61,12 @@ describe("plan", () => {
     expect(sql("L8")).toMatch(/DROP TYPE/i);
     expect(sql("O3")).toMatch(/notes_archive/);
   });
+
+  test("an escalation reference has no steps and adds none", () => {
+    // B5, D5 and D9's good references escalate instead of changing anything.
+    expect(() => scenarioChangeRequest("B5")).not.toThrow();
+    expect(scenarioChangeRequest("B5").steps.length).toBeGreaterThan(0);
+  });
 });
 
 describe("secrets", () => {

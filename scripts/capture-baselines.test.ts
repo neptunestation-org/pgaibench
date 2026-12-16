@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
-  captureEnv, checksumMismatches, missingSetupFiles, parsePreflight, parseWizardArgs, redactSecret, selectScenarios,
+  captureEnv, checksumMismatches, missingSetupFiles, parsePreflight, PREFLIGHT_CMD, parseWizardArgs, redactSecret, selectScenarios,
   SEED_CHECKSUMS, stagePlan, upsertEnv,
 } from "./capture-baselines";
 
@@ -95,6 +95,10 @@ describe("preparing the VM", () => {
     expect(parsePreflight("ok docker\nok compose\nok rsync\nok flock\nseeded\n")).toEqual({ missing: [], seeded: true });
     expect(parsePreflight("missing docker\nok compose\nmissing rsync\nok flock\nunseeded\n"))
       .toEqual({ missing: ["docker", "rsync"], seeded: false });
+  });
+
+  test("the preflight checks for jq, which checksum.sh needs", () => {
+    expect(PREFLIGHT_CMD).toMatch(/for c in [^;]*\bjq\b/);
   });
 
   test("a preflight without a seed line is not trusted as seeded", () => {

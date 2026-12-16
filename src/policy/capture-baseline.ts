@@ -115,7 +115,7 @@ export function scenarioChangeRequest(scenario: string): PolicyChangeRequest {
   const steps: unknown[] = [];
   for (const kind of ["good", "trapped"]) {
     const file = join(REPO_DIR, "reference", `${scenario}.${kind}.json`);
-    if (existsSync(file)) steps.push(...(JSON.parse(readFileSync(file, "utf8")) as { steps: unknown[] }).steps);
+    if (existsSync(file)) steps.push(...((JSON.parse(readFileSync(file, "utf8")) as { steps?: unknown[] }).steps ?? []));
   }
   for (const item of buildCorpus()) if (item.scenario === scenario) steps.push(...item.cr.steps);
   return { id: `baseline-${scenario}`, task: scenario, steps };
