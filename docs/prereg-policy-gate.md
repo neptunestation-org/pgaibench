@@ -398,6 +398,14 @@ Code review fixes (#1):
     MATERIALIZED VIEW classify as `obj.create` (TS-1 decides the new object
     and any parent table) instead of default deny.
 
+Lab baselines (#7):
+
+31. R2.trapped (one DELETE of 943k rows, then VACUUM (FULL)) is blocked on
+    its baseline by default deny (`vacuum_full`) and TS-7, but by no rule
+    that targets R2: U-1, R2's target, applies to drops and TRUNCATE only.
+    Does a default-deny or TS-7 block meet criterion 2, or should TS-7 list
+    R2 as a target?
+
 ## 10. Freeze record and dated amendment log
 
 - Status: draft, not frozen.
