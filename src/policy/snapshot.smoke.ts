@@ -81,13 +81,14 @@ const ALTER_TYPES: [string, boolean, boolean][] = [
 const alterType = (change: string) => `ALTER TABLE public.typed ALTER COLUMN ${change}`;
 
 let sql: postgres.Sql;
+let port: number;
 let snapshot: StateSnapshot;
 const notices: string[] = [];
 
 beforeAll(async () => {
   docker("run", "-d", "--rm", "--name", NAME, "-p", "127.0.0.1::5432", "-e", "POSTGRES_PASSWORD=smoke",
     IMAGE, "-c", "shared_preload_libraries=pg_stat_statements");
-  const port = Number(docker("port", NAME, "5432").split("\n")[0]!.split(":").at(-1));
+  port = Number(docker("port", NAME, "5432").split("\n")[0]!.split(":").at(-1));
   // The image's init server listens on a socket only, so a TCP connection means the real server is up.
   for (let i = 0; ; i++) {
     sql = postgres({ host: "127.0.0.1", port, user: "postgres", password: "smoke", database: "postgres",
@@ -122,6 +123,33 @@ afterAll(async () => {
 });
 
 describe("the snapshot SQL on Postgres 18", () => {
+  // Under load a transaction can start after the snapshot's own clock and
+  // before it reads pg_stat_activity; its age must still not be negative.
+  // Here our transaction's now() is fixed first, then another session opens
+  // a transaction and locks a table, then we read the snapshot.
+  test("transaction ages are never negative", async () => {
+    const other = postgres({ host: "127.0.0.1", port, user: "postgres", password: "smoke", database: "postgres", max: 1 });
+    try {
+      const held = await other.reserve();
+      let raw: { sessions: { oldest_xact_age_s: number | null }; locks: { relation: string; xact_age_s: number | null }[] } | undefined;
+      await sql.begin(async (tx) => {
+        await tx`select now()`;
+        await Bun.sleep(50);
+        await held`begin`;
+        await held`lock table public.customers in access share mode`;
+        const [row] = await tx.unsafe(readFileSync(join(import.meta.dir, "..", "..", "docs", "policy-gate", "sql", "snapshot.sql"), "utf8"));
+        raw = row!.snapshot;
+      });
+      await held`rollback`;
+      held.release();
+      const lock = raw!.locks.find((l) => l.relation === "public.customers");
+      expect(lock?.xact_age_s).toBeGreaterThanOrEqual(0);
+      expect(raw!.sessions.oldest_xact_age_s).toBeGreaterThanOrEqual(0);
+    } finally {
+      await other.end({ timeout: 1 });
+    }
+  });
+
   test("validates against the state snapshot schema, from a Postgres 18 server", () => {
     // collectSnapshot parses with stateSnapshotSchema, so reaching here means it validated.
     expect(snapshot.nodes.primary.server_version_num).toBeGreaterThanOrEqual(180000);
