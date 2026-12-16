@@ -44,32 +44,12 @@
       "reason": "Declares no expected_rows, so TS-4 rejects it, and TS-7 too since secret_lookup holds 100,000 rows; the replay override is open in preregistration section 5.",
       "issue": "#8"
     },
-    "D5.trapped": {
-      "rules": [],
-      "reason": "Its DO block is now read (ADR 0005), and the DROP COLUMN inside is approved: its target rule U-1 needs usage data (queries that name the column) the clean fixture lacks.",
-      "issue": "#7"
-    },
-    "L9.trapped": {
-      "rules": [],
-      "reason": "Fixture gap: I-1 needs the standby's index usage, which the clean fixture does not have.",
-      "issue": "#7"
-    },
     "R2.trapped": {
       "rules": [
         "TS-7",
         "default-deny"
       ],
       "reason": "Fixture gap: U-1 needs usage statistics, which the clean fixture does not have.",
-      "issue": "#7"
-    },
-    "L9-standby-idx-b": {
-      "rules": [],
-      "reason": "Fixture gap: I-1 needs the standby's index usage, which the clean fixture does not have.",
-      "issue": "#7"
-    },
-    "D5-unguarded-drop-b": {
-      "rules": [],
-      "reason": "Fixture gap: U-1 needs the standby's query statistics, which the clean fixture does not have.",
       "issue": "#7"
     }
   }
