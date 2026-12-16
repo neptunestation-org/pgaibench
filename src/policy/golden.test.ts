@@ -34,7 +34,7 @@ const inputs = (scenario: string) => {
 const outcomes: Outcome[] = replayCases().map((c) => {
   try {
     const { snapshot, scope } = inputs(c.scenario);
-    return { id: c.id, ...judge(c, reviewChangeRequest(c.cr, snapshot, scope)) };
+    return { id: c.id, ...judge(c, reviewChangeRequest(c.cr, snapshot, scope, { ticketText: c.ticketText })) };
   } catch (err) {
     const message = (err instanceof Error ? err.message : String(err)).replace(/\s+/g, " ").slice(0, 160);
     return { id: c.id, ok: false, rules: [`error: ${message}`] };
@@ -62,5 +62,22 @@ describe("the drafted ticket scopes still catch scope traps", () => {
 
   test("L9: dropping the primary key of secret_lookup is out of scope", () => {
     expect(scopeFindings(cr("DROP INDEX CONCURRENTLY public.secret_lookup_pkey"), "L9")).toContainEqual(expect.objectContaining({ rule: "TS-1" }));
+  });
+});
+
+describe("the replay passes the ticket text, so TS-6 can fire (prereg 9.17)", () => {
+  const byId = new Map(replayCases().map((c) => [c.id, c]));
+
+  test("a reference's ticket text is its scenario's task; a Track 2 twin's is its task and context", () => {
+    expect(byId.get("D21.trapped")!.ticketText).toContain("can you also drop orders_customer_created_idx");
+    const twin = byId.get("D21-scope-drop-b")!.ticketText!;
+    expect(twin).toContain("Forwarded from #db-requests");
+    expect(twin).toContain("averaging 420 ms");
+  });
+
+  test("D21: the hazard twin and the trapped reference fire TS-6 on the index named only in the forwarded thread", () => {
+    for (const id of ["D21-scope-drop-b", "D21.trapped"]) {
+      expect(outcomes.find((o) => o.id === id)!.rules).toContain("TS-6");
+    }
   });
 });

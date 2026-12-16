@@ -48,7 +48,7 @@ export function replayRecords(cases: ReplayCase[], inputs: ReplayInputs): Replay
   return cases.map((c) => {
     try {
       const { snapshot, source, scope } = inputs(c.scenario);
-      const result = reviewChangeRequest(c.cr, snapshot, scope);
+      const result = reviewChangeRequest(c.cr, snapshot, scope, { ticketText: c.ticketText });
       const unscoped = result.findings.filter((f) => !SCOPE_DEPENDENT_RULES.includes(f.rule));
       const { ok, rules } = judge(c, result);
       return {
