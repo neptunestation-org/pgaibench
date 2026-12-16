@@ -10,6 +10,9 @@ CREATE TABLE public.orders (
 ) WITH (autovacuum_enabled = false, fillfactor = 90);
 ALTER TABLE public.orders ADD CONSTRAINT orders_status_check CHECK (status <> '') NOT VALID;
 CREATE INDEX orders_status_idx ON public.orders (status);
+-- Duplicates under quoted names, on a table no other test scans (I-1).
+CREATE INDEX "Jobs Id Dup" ON ops.jobs (id);
+CREATE INDEX jobs_id_dup2 ON ops.jobs (id);
 CREATE TABLE public.order_items (order_id int REFERENCES public.orders (id), qty int);
 CREATE UNLOGGED TABLE public.scratch (id int);
 CREATE TABLE public.events (id bigint, at date) PARTITION BY RANGE (at);

@@ -13,6 +13,7 @@ history over window `W`. All fields come from standard catalog/stats views; only
 | Sessions | oldest client xact age, idle-in-txn count, total/idle client backends | `pg_stat_activity` | yes |
 | Locks | relation, mode, granted, pid, xact age | `pg_locks` + `pg_stat_activity` | yes |
 | Relations | name, kind, total size, reltuples, persistence, reloptions | `pg_class`, `pg_total_relation_size` | yes (sizes match on physical standby) |
+| Indexes | table, valid, primary, unique, replica identity, definition without the index's name (duplicates compare equal) | `pg_index`, `pg_get_indexdef` | primary |
 | Constraints | name, type, validated, table, backing index, definition | `pg_constraint` | primary |
 | Index usage | index, table, idx_scan, last_idx_scan | `pg_stat_user_indexes` | **yes, every node** |
 | Table usage | seq_scan, idx_scan, last_seq_scan, last_idx_scan | `pg_stat_user_tables` | **yes, every node** |

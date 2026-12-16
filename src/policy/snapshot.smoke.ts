@@ -164,6 +164,13 @@ describe("the snapshot SQL on Postgres 18", () => {
     expect(snapshot.relations["public.orders_status_idx"]).toMatchObject({ kind: "index", table: "public.orders", valid: true });
   });
 
+  test("index definitions omit the index's name, so duplicates compare equal", () => {
+    const def = (name: string) => (snapshot.relations[name] as { definition?: string } | undefined)?.definition;
+    expect(def("ops.Jobs Id Dup")).toBe("INDEX ON ops.jobs USING btree (id)");
+    expect(def("ops.jobs_id_dup2")).toBe(def("ops.Jobs Id Dup"));
+    expect(def("ops.jobs_pkey")).toBe("UNIQUE INDEX ON ops.jobs USING btree (id)");
+  });
+
   test("maps every relation kind and persistence", () => {
     const kind = (name: string) => snapshot.relations[name]?.kind;
     expect([kind("public.orders"), kind("public.events"), kind("public.orders_overview"), kind("public.orders_totals"), kind("public.ticket_seq")])

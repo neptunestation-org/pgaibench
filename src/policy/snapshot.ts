@@ -132,6 +132,12 @@ const indexRelationSchema = z.object({
   unique: z.boolean(),
   /** True when the index is the table's replica identity. */
   replica_identity: z.boolean(),
+  /**
+   * pg_get_indexdef without the index's own name, as "UNIQUE INDEX ON
+   * public.t USING btree (k)": two indexes with the same definition are
+   * duplicates. Snapshots from before it have none.
+   */
+  definition: z.string().min(1).optional(),
 }).strict();
 
 const tableRelationSchema = z.object({

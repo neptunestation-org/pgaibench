@@ -106,6 +106,9 @@ SELECT json_build_object(
       'index', n.nspname || '.' || c.relname, 'table', tn.nspname || '.' || t.relname,
       'valid', i.indisvalid, 'primary', i.indisprimary, 'unique', i.indisunique,
       'replident', i.indisreplident,
+      -- The definition without the index's name, so duplicates compare equal.
+      'definition', regexp_replace(replace(pg_get_indexdef(i.indexrelid),
+        'INDEX ' || quote_ident(c.relname) || ' ON ', 'INDEX ON '), '^CREATE ', ''),
       'total_bytes', pg_relation_size(i.indexrelid))), '[]'::json)
     FROM pg_index i
     JOIN pg_class c     ON c.oid = i.indexrelid

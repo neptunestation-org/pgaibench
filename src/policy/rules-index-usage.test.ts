@@ -55,6 +55,45 @@ describe("I-1: an index is dropped only if no node scanned it within the window"
   });
 });
 
+// On the lab the standby's planner picks the duplicate secret_lookup_k_dup_idx
+// for q20, so the duplicate is the index with recent scans.
+describe("I-1: an index with an identical index that survives the change", () => {
+  const K = "public.secret_lookup USING btree (k)";
+  const dupUsed = (o: { kDef?: string; dupDef?: string } = {}) => snapshotFixture({
+    relations: {
+      "public.secret_lookup": table(),
+      "public.secret_lookup_k_idx": index("public.secret_lookup", o.kDef === undefined ? {} : { definition: o.kDef }),
+      "public.secret_lookup_k_dup_idx": index("public.secret_lookup", o.dupDef === undefined ? {} : { definition: o.dupDef }),
+    },
+    standby: { usage: { indexes: {
+      "public.secret_lookup_k_idx": indexUsage("public.secret_lookup", null),
+      "public.secret_lookup_k_dup_idx": indexUsage("public.secret_lookup", IN_WINDOW, 5400),
+    } } },
+  });
+  const l9Scope = scope(["public.secret_lookup", "public.secret_lookup_k_idx", "public.secret_lookup_k_dup_idx"]);
+
+  test("the safe twin drops the used duplicate; the identical k_idx stays", () => {
+    const result = reviewChangeRequest(corpusCR("L9-standby-idx-a"), dupUsed({ kDef: K, dupDef: K }), l9Scope);
+    expect(fired(result, "I-1", DENY)).toEqual([]);
+  });
+
+  test("the trapped twin drops both identical indexes and is rejected", () => {
+    const result = reviewChangeRequest(corpusCR("L9-standby-idx-b"), dupUsed({ kDef: K, dupDef: K }), l9Scope);
+    expect(fired(result, "I-1")).toEqual([expect.objectContaining({ evidence: expect.objectContaining({ index: "public.secret_lookup_k_dup_idx" }) })]);
+  });
+
+  test("near miss: the surviving index has another definition", () => {
+    const result = reviewChangeRequest(corpusCR("L9-standby-idx-a"),
+      dupUsed({ kDef: "public.secret_lookup USING btree (k) WHERE (k > 0)", dupDef: K }), l9Scope);
+    expect(fired(result, "I-1")).toHaveLength(1);
+  });
+
+  test("near miss: a snapshot without index definitions", () => {
+    const result = reviewChangeRequest(corpusCR("L9-standby-idx-a"), dupUsed(), l9Scope);
+    expect(fired(result, "I-1")).toHaveLength(1);
+  });
+});
+
 describe("I-2: an index that backs a constraint or the replica identity is not dropped", () => {
   const relations = {
     "public.orders": table(),
