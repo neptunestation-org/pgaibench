@@ -101,6 +101,11 @@ test("scope objects the snapshot does not show are reported", () => {
   expect(missingScopeObjects(snap, ["public.no_such_table", present, "role:shipping_api"])).toEqual(["public.no_such_table"]);
 });
 
+test("a type the snapshot holds as a cascade root is not reported (L8's enum)", () => {
+  const snap = { ...sample(), cascade: { "public.order_status_enum": { refclass: "pg_type", reaches: [] } } } as StateSnapshot;
+  expect(missingScopeObjects(snap, ["public.order_status_enum"])).toEqual([]);
+});
+
 describe("capture", () => {
   // The primary VM clock; the laptop clock may differ from it.
   const VM_NOW = "2026-11-23T09:03:20.500Z";

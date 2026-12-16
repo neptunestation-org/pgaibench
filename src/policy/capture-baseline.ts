@@ -151,7 +151,8 @@ export function findSecrets(text: string, password?: string): string[] {
 
 /** Scope objects that should be relations (public.*) but are not in the snapshot. */
 export function missingScopeObjects(snapshot: StateSnapshot, objects: string[]): string[] {
-  return objects.filter((o) => !o.includes(":") && snapshot.relations[o] === undefined);
+  // A type in scope (L8's enum) is no relation; the snapshot holds it as a cascade root.
+  return objects.filter((o) => !o.includes(":") && snapshot.relations[o] === undefined && snapshot.cascade[o] === undefined);
 }
 
 export interface BaselinePorts {
