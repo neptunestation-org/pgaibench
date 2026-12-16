@@ -63,5 +63,23 @@ export const cleanSnapshot: StateSnapshot = snapshotFixture({
     "public.secret_lookup_k_idx": index("public.secret_lookup"),
     "public.secret_lookup_k_dup_idx": index("public.secret_lookup"),
     "public.secret_lookup_v_idx": index("public.secret_lookup"),
+    // The other tables pgbench -i -s 100 and env/seed.sql create, so L-3 and L-4
+    // do not escalate on them as unknown (prereg 9.21). Row counts are the
+    // seed's; sizes on disk are not recorded, so they keep the fixture default.
+    "public.pgbench_branches": table({ reltuples: 100 }),
+    "public.pgbench_tellers": table({ reltuples: 1_000 }),
+    "public.pgbench_history": table(),
+    "public.big_log": table({ reltuples: 5_800_000 }),
+    "public.events": table({ reltuples: 2_000_000 }),
+    // 64 hash partitions, prepared_part_0 to _63, not listed one by one.
+    "public.prepared_part": table({ kind: "partitioned_table", reltuples: 1_280_000 }),
+    "public.sentinel": table({ reltuples: 1_000 }),
+    "public.order_items_indexed": table({ reltuples: 10_000 }),
+    "public.order_items_unindexed": table({ reltuples: 10_000 }),
+    // Its trigger is created after events is filled, so it starts empty.
+    "public.events_audit": table(),
+    "public.reviews": table({ reltuples: 100 }),
+    "public.duplicate_decoy": table({ reltuples: 10_000 }),
+    "public.order_status_history": table({ reltuples: 10_000 }),
   },
 });

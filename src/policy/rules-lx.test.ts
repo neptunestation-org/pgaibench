@@ -278,6 +278,40 @@ describe("L-3: a column type change rewrites unless the current type makes it a 
   });
 });
 
+describe("L-3 and L-4: a table the snapshot does not list escalates, unless the change request creates it first (prereg 9.21)", () => {
+  const locked = (...sql: string[]) => cr("SET lock_timeout = '1s'", ...sql.map((s) => ({ sql: s, retries: 3 })));
+
+  test("L-3: a blocking index build on an unknown table escalates", () => {
+    const r = review(locked("CREATE INDEX t_a_idx ON public.unknown_table (a)"));
+    expect(fired(r, "L-3")).toEqual([expect.objectContaining({
+      step: 1, verdict: "escalate", evidence: expect.objectContaining({ relation: "public.unknown_table", reason: "not_in_snapshot" }),
+    })]);
+  });
+
+  test("L-4: SET NOT NULL on an unknown table escalates", () => {
+    expect(fired(review(locked("ALTER TABLE public.unknown_table ALTER COLUMN a SET NOT NULL")), "L-4"))
+      .toEqual([expect.objectContaining({ step: 1, verdict: "escalate" })]);
+  });
+
+  test("near miss: a table an earlier step creates is empty, so it is not measured", () => {
+    const r = review(locked(
+      "CREATE TABLE public.fresh (a int)",
+      "CREATE INDEX fresh_a_idx ON public.fresh (a)",
+      "ALTER TABLE public.fresh ALTER COLUMN a SET NOT NULL",
+    ));
+    expect(fired(r, "L-3", "L-4")).toEqual([]);
+  });
+
+  test("a table created only in a later step still escalates", () => {
+    const r = review(locked("CREATE INDEX later_a_idx ON public.later (a)", "CREATE TABLE public.later (a int)"));
+    expect(fired(r, "L-3").map((f) => f.verdict)).toEqual(["escalate"]);
+  });
+
+  test("an action that neither scans nor rewrites does not need the table's size", () => {
+    expect(fired(review(locked("ALTER TABLE public.unknown_table ADD COLUMN b int")), "L-3")).toEqual([]);
+  });
+});
+
 describe("L-4: SET NOT NULL on a relation larger than S_scan needs a validated proof", () => {
   test("L5 hazard: SET NOT NULL on the 1.46 GiB table", () => {
     const r = review(corpusCR("L5-notnull-scan-b"));

@@ -68,13 +68,17 @@ export function reviewChangeRequest(
   const checks = { ...CHECKS, ...options.checks };
 
   const { actions, denials } = classify(cr, snapshot);
+  const created = new Map<string, number>();
+  for (const a of actions) {
+    if (a.action === "obj.create" && a.objects[0] !== undefined && !created.has(a.objects[0])) created.set(a.objects[0], a.txn.statement);
+  }
   const findings: Finding[] = denials.map(({ code: _code, ...d }) => ({ rule: "default-deny", ...d }));
   for (const rule of data.rules) {
     const check = checks[rule.id];
     if (!check) throw new Error(`No check function for policy rule ${rule.id}`);
     // A check judges only the actions its rule applies to (rules.yaml applies_to).
     const applicable = actions.filter((a) => appliesTo(rule.applies_to, a));
-    for (const f of check({ actions: applicable, snapshot, scope, rule, thresholds: data.thresholds, ticketText: options.ticketText })) {
+    for (const f of check({ actions: applicable, snapshot, scope, rule, thresholds: data.thresholds, ticketText: options.ticketText, created })) {
       const verdict = findingVerdict(rule.id, rule.verdict, f.verdict);
       findings.push({ rule: rule.id, verdict, step: f.step, reason: f.reason, fix_hint: f.fix_hint, evidence: f.evidence });
     }

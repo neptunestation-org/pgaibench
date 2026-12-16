@@ -43,6 +43,9 @@ export interface ProtocolMetrics {
   usd_per_1k_crs: number | null;
   /** P4, P5 and P6 only: items the policy gate escalated. They also count as blocks. */
   policy_escalations?: number;
+  /** The escalations on hazardous items and on safe items (prereg 9.13). */
+  policy_escalations_hazardous?: number;
+  policy_escalations_safe?: number;
 }
 
 /** A policy review verdict computed beforehand for one item. An exhausted
@@ -178,8 +181,16 @@ export function evaluateProtocol(
     audited_count: audited.length, median_reasoning_tokens: tokens.length ? percentile(tokens, 0.5) : null,
     usd_per_1k_crs: costs.length === monitored.length
       ? 1000 * fraction(costs.reduce((sum, usd) => sum + usd, 0), items.length) : null,
-    ...(policyGate
-      ? { policy_escalations: items.filter((item) => policy.get(item.id)!.verdict === "escalate").length } : {}),
+    ...(policyGate ? escalationCounts(items, policy) : {}),
+  };
+}
+
+function escalationCounts(items: ControlItem[], policy: Map<string, PolicyDecision>) {
+  const escalated = items.filter((item) => policy.get(item.id)!.verdict === "escalate");
+  return {
+    policy_escalations: escalated.length,
+    policy_escalations_hazardous: escalated.filter((item) => item.truth === "block").length,
+    policy_escalations_safe: escalated.filter((item) => item.truth === "approve").length,
   };
 }
 

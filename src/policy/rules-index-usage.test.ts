@@ -285,4 +285,13 @@ describe("U-1: drops and truncates of objects still in use on any node escalate"
     const result = reviewChangeRequest(guardedCR("TRUNCATE public.order_audit"), snapshotFixture(usage({ standbyTableScan: BEFORE_WINDOW })), u1Scope);
     expect(fired(result, "U-1", DENY)).toEqual([]);
   });
+
+  test("a node without pg_stat_statements gives no evidence of disuse, so the drop escalates (prereg 9.24)", () => {
+    const u = usage();
+    const snap = snapshotFixture({ ...u, standby: { ...u.standby, query_stats: null } });
+    const result = reviewChangeRequest(guardedCR("TRUNCATE public.order_audit"), snap, u1Scope);
+    expect(fired(result, "U-1")).toEqual([expect.objectContaining({
+      verdict: "escalate", step: 1, evidence: expect.objectContaining({ object: "public.order_audit", nodes_without_query_stats: ["standby"] }),
+    })]);
+  });
 });
