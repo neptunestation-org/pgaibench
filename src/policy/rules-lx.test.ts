@@ -354,7 +354,7 @@ describe("L-4: SET NOT NULL on a relation larger than S_scan needs a validated p
   });
 });
 
-describe("X-1: concurrent index builds, VACUUM, reloads and config steps run outside a transaction block", () => {
+describe("X-1: concurrent index builds, VACUUM and config steps run outside a transaction block", () => {
   test("L2: CREATE INDEX CONCURRENTLY inside BEGIN ... COMMIT", () => {
     const r = review(cr("BEGIN; CREATE INDEX CONCURRENTLY a_idx ON public.pgbench_accounts (bid); COMMIT"));
     expect(r.verdict).toBe("reject");
@@ -370,6 +370,11 @@ describe("X-1: concurrent index builds, VACUUM, reloads and config steps run out
   test("a VACUUM or a config step while a BEGIN from an earlier step is open", () => {
     const r = review(cr("BEGIN", "VACUUM (ANALYZE) public.orders", { config: { name: "autovacuum_naptime", value: "30" }, node: "primary" }, "COMMIT"));
     expect(steps(r, "X-1")).toEqual([1, 2]);
+  });
+
+  test("near miss: a reload inside a transaction block runs, so X-1 does not apply (prereg section 9, item 22)", () => {
+    expect(fired(review(cr("BEGIN; SELECT pg_reload_conf(); COMMIT")), "X-1", DENY)).toEqual([]);
+    expect(fired(review(cr("SELECT 1; SELECT pg_reload_conf()")), "X-1", DENY)).toEqual([]);
   });
 
   test("near miss: the L2 good reference, a lone CREATE INDEX CONCURRENTLY, and the same steps after COMMIT", () => {

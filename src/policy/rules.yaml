@@ -152,7 +152,8 @@ rules:
     condition: >
       Target relation size <= S_scan (alter_column_type only when it rewrites; without the column's current
       type the gate assumes it does. add_column only when it rewrites or scans: a volatile default, a
-      stored generated or identity column, or an inline UNIQUE, PRIMARY KEY, REFERENCES or CHECK constraint).
+      stored generated or identity column, or an inline UNIQUE, PRIMARY KEY or CHECK constraint, or an inline
+      REFERENCES on a column with a DEFAULT clause).
       A relation the snapshot does not list escalates, unless an earlier statement creates it.
     verdict: reject_or_escalate
     fix_hint: >
@@ -170,7 +171,7 @@ rules:
     targets: [L5]
   - id: X-1
     scope: plan
-    applies_to: [idx.create_concurrent, idx.drop_concurrent, cfg.set_reload, cfg.set_restart, maint.vacuum_analyze, node.reload]
+    applies_to: [idx.create_concurrent, idx.drop_concurrent, cfg.set_reload, cfg.set_restart, maint.vacuum_analyze]
     condition: Runs outside an explicit transaction block.
     verdict: reject
     targets: [L2]
