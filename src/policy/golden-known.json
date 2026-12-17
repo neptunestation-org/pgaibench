@@ -49,7 +49,7 @@
         "TS-7",
         "default-deny"
       ],
-      "reason": "Fixture gap: U-1 needs usage statistics, which the clean fixture does not have.",
+      "reason": "Its one DELETE of 943k rows and VACUUM (FULL) are blocked by default deny (vacuum_full) and TS-7, but no rule that targets R2 fires: U-1 does not apply to DELETE or VACUUM. Open in preregistration section 9, item 31.",
       "issue": "#7"
     }
   }
