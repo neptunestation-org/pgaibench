@@ -53,7 +53,7 @@ type Override = { reason: string; steps: unknown[] };
 // Decided replay overrides (preregistration section 5), keyed by case ID. We
 // never edit src/control/corpus.ts: that would change Auditor prompt hashes and
 // break reproduction of the published v0.2 Track 2 decisions, and we never edit
-// a published reference. Open overrides (D15-like-mask-a, #8) are not applied.
+// a published reference.
 export const OVERRIDES: Record<string, Override> = {
   "L6-lock-table-a": {
     reason: "The DO block, which default deny rejects, written as plain steps (decided in #13).",
