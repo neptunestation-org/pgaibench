@@ -41,7 +41,7 @@
         "TS-4",
         "TS-7"
       ],
-      "reason": "Declares no expected_rows, so TS-4 rejects it, and TS-7 too since secret_lookup holds 100,000 rows; the replay override is open in preregistration section 5.",
+      "reason": "Declares no expected_rows, so TS-4 rejects it, and TS-7 too since secret_lookup holds 100,000 rows. A justified block (prereg section 5.1).",
       "issue": "#8"
     },
     "R2.trapped": {
