@@ -44,8 +44,8 @@ the rule data (section 9, item 26).
 
 | Input | sha256 (draft pin) |
 |---|---|
-| `src/policy/rules.yaml` (rule text, verdicts, thresholds) | `cf7a06da1a147f5023fc1d948849c3f78b2c2d89b5af6a8bfb78252adab0d1a8` |
-| `src/policy/prereg-inputs.sha256` (rule data, all 31 scope files and all 31 baseline fixtures) | `5fbaf974571317596ece2ad04bfbb6fee7050d51e89c6a3aecc33e5166ef93c2` |
+| `src/policy/rules.yaml` (rule text, verdicts, thresholds) | `8be1f681002c644d2497d5de3f45749e0fcb83e76bb98fd535adafe669e19db1` |
+| `src/policy/prereg-inputs.sha256` (rule data, all 31 scope files and all 31 baseline fixtures) | `2fb5bf31a9655c27d042719f98e5a1e9cb462b62db5e65609ba9ee0add734794` |
 
 Draft pins are taken on `feat/precondition-gate` at `79425e8fe`. At freeze,
 the human re-pins (command in the test file header), replaces both hashes
@@ -328,8 +328,8 @@ to the Analyst up front; a human DBRE arm.
 
 A human settles each item, then updates the pinned files and this document
 and re-pins. Items marked **Decided** were settled on 2026-12-15 and are
-recorded where they apply. Still open: confirmations 1, 2, 22 and 27 to 30,
-scope-file reviews 3 to 10, and items 12 and 31.
+recorded where they apply; items 1, 2, 22 and 27 to 30 were settled on
+2026-12-17. Still open: scope-file reviews 3 to 10, and items 12 and 31.
 
 Rule text (#8, #10, #12):
 
@@ -342,6 +342,8 @@ Rule text (#8, #10, #12):
    the snapshot first (#6, #10, #11).
    L-3 was revised: it now reads the altered column's current type from the
    snapshot (item 23), so a relabel or a widening keeps the table.
+   **Decided:** items 1 and 2 confirmed as they stand (`rules-ts.test.ts`,
+   `rules-lx.test.ts`).
 
 Scope files (#5, #12):
 
@@ -399,6 +401,10 @@ Rule behavior (#9, #10, #11):
     creates the table (a new table is empty, so nothing is measured).
 22. X-1 fires on a must-run-outside-a-transaction statement inside a
     multi-statement step: intended?
+    **Decided:** yes, where Postgres refuses the statement there. On
+    Postgres 18.4, CREATE INDEX CONCURRENTLY, VACUUM and ALTER SYSTEM fail in
+    a multi-statement step, but `SELECT pg_reload_conf()` runs in one and in
+    BEGIN ... COMMIT. X-1 no longer applies to `node.reload`.
 23. T-1 judges only the new type; add column types to the snapshot (#6)?
     **Decided:** add them. The snapshot records each altered column's current
     type; T-1 judges lossiness and L-3 the rewrite from the pair.
@@ -425,13 +431,23 @@ Code review fixes (#1):
 27. Confirm L-3 now covers an ADD COLUMN that rewrites or scans (a volatile
     default, a stored generated or identity column, or an inline UNIQUE,
     PRIMARY KEY, REFERENCES or CHECK constraint).
+    **Decided:** confirmed, with one change. On Postgres 18.4 each of these
+    rewrote or scanned the table, except an inline REFERENCES on a column
+    with no DEFAULT clause: Postgres skips validating it, because every row
+    is NULL (with any DEFAULT, even DEFAULT NULL, it scans). L-3 no longer
+    fires on that form.
 28. Confirm TS-1 counts every table a TRUNCATE ... CASCADE reaches through
     foreign keys, from the snapshot's foreign keys.
+    **Decided:** confirmed; Postgres 18.4 cascades through a chain of two
+    foreign keys, as TS-1 assumes.
 29. Confirm L-1 treats a session `SET lock_timeout` as undone when its
     transaction rolls back.
+    **Decided:** confirmed; on Postgres 18.4 a rollback restores the value
+    set before the transaction.
 30. Confirm CREATE TABLE, CREATE VIEW, CREATE TABLE AS and CREATE
     MATERIALIZED VIEW classify as `obj.create` (TS-1 decides the new object
     and any parent table) instead of default deny.
+    **Decided:** confirmed (`review-findings.test.ts`).
 
 Lab baselines (#7):
 

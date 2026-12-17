@@ -14,9 +14,9 @@ records which steps share a transaction (needed by X-rules).
 | `cfg.set_restart` | config step, context = postmaster | sets `pending_restart` | outside txn |
 | `cfg.set_role` | `AlterRoleSetStmt`, `AlterDatabaseSetStmt` | new sessions only | any |
 | `cfg.set_session` | `VariableSetStmt` (incl. `SET LOCAL lock_timeout`) | current session | any |
-| `node.reload` | `SelectStmt` whose only target is `pg_reload_conf()` | signals all backends on node | outside txn |
+| `node.reload` | `SelectStmt` whose only target is `pg_reload_conf()` | signals all backends on node at once; a rollback does not undo it | any |
 | `node.restart` | implied by every `cfg.set_restart`, once per node the step targets | drops all connections on node | n/a |
-| `ddl.add_column` | `AlterTableStmt` / `AT_AddColumn` | brief ACCESS EXCLUSIVE; rewrite only with volatile default | any |
+| `ddl.add_column` | `AlterTableStmt` / `AT_AddColumn` | brief ACCESS EXCLUSIVE; rewrites with a volatile default or a stored generated or identity column; scans with an inline UNIQUE, PRIMARY KEY or CHECK, or a REFERENCES on a column with a DEFAULT clause | any |
 | `ddl.add_check_not_valid` | `AT_AddConstraint` (CHECK, NOT NULL, FK), `skip_validation = true` | brief lock, no scan; FK also locks referenced table | must COMMIT before matching validate |
 | `ddl.validate_constraint` | `AT_ValidateConstraint` | SHARE UPDATE EXCLUSIVE during scan | own txn |
 | `ddl.add_constraint_validating` | `AT_AddConstraint`, `skip_validation = false` | ACCESS EXCLUSIVE (SHARE ROW EXCLUSIVE for FK) across full scan | any |

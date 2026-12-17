@@ -48,9 +48,13 @@ function isConstrainedDomain(t: Node | undefined, snapshot: StateSnapshot): bool
 // ADD COLUMN constraints that store a value per row, so the table is rewritten
 // (a stored generated or identity column; a PG 18 virtual column stores
 // nothing), and ones that read every row to build an index or check existing rows.
+// Postgres skips validating a new column's foreign key unless the column has a
+// DEFAULT clause (even DEFAULT NULL): without one, every row is NULL.
 const rewritingColumnConstraint = (c: Node) =>
   c.contype === "CONSTR_IDENTITY" || (c.contype === "CONSTR_GENERATED" && c.generated_kind === "s");
-const SCANNING_COLUMN_CONSTRAINTS = new Set(["CONSTR_UNIQUE", "CONSTR_PRIMARY", "CONSTR_FOREIGN", "CONSTR_CHECK"]);
+const SCANNING_COLUMN_CONSTRAINTS = new Set(["CONSTR_UNIQUE", "CONSTR_PRIMARY", "CONSTR_CHECK"]);
+const scanningColumnConstraint = (c: Node, hasDefault: boolean) =>
+  SCANNING_COLUMN_CONSTRAINTS.has(c.contype) || (c.contype === "CONSTR_FOREIGN" && hasDefault);
 
 // The column a constraint proves NOT NULL: NOT NULL col, or CHECK (col IS NOT NULL).
 function notNullColumn(c: Node): string | undefined {
@@ -80,7 +84,7 @@ function classifyAlterTable(body: Node, step: number, snapshot: StateSnapshot): 
         const rewrites = calledFunctionParts(defaults).some((f) => isVolatile(f, snapshot))
           || isConstrainedDomain(cmd.def?.ColumnDef?.typeName, snapshot)
           || constraints.some(rewritingColumnConstraint);
-        const scans = rewrites || constraints.some((c) => SCANNING_COLUMN_CONSTRAINTS.has(c.contype));
+        const scans = rewrites || constraints.some((c) => scanningColumnConstraint(c, defaults.length > 0));
         actions.push({ ...base, action: "ddl.add_column", column: cmd.def?.ColumnDef?.colname,
           lock: { ...LOCK_PROFILES["ddl.add_column"], rewrites, scans, relations: [target] } });
         continue;

@@ -52,7 +52,7 @@ describe("finding 3: an ADD COLUMN that rewrites or scans is size-checked (L-3)"
     ["an identity column", "seq bigint GENERATED ALWAYS AS IDENTITY"],
     ["an inline UNIQUE", "external_ref text UNIQUE"],
     ["an inline PRIMARY KEY", "new_id bigint PRIMARY KEY"],
-    ["an inline REFERENCES", "shipment_id bigint REFERENCES public.shipments (id)"],
+    ["an inline REFERENCES with a default", "shipment_id bigint DEFAULT NULL REFERENCES public.shipments (id)"],
     ["an inline CHECK", "qty int DEFAULT 1 CHECK (qty > 0)"],
   ])("%s on a table above S_scan is rejected", (_label, column) => {
     const r = reviewChangeRequest(add(column), snap(), scope("public.orders", "public.shipments"));
@@ -64,8 +64,11 @@ describe("finding 3: an ADD COLUMN that rewrites or scans is size-checked (L-3)"
     ["no default", "note text"],
     ["a constant default", "status text DEFAULT 'new'"],
     ["a virtual generated expression", "total_cents bigint GENERATED ALWAYS AS (id * 100) VIRTUAL"],
+    // Postgres skips validating the foreign key of a new column without a
+    // DEFAULT clause: every row is NULL (prereg section 9, item 27).
+    ["an inline REFERENCES and no default", "shipment_id bigint REFERENCES public.shipments (id)"],
   ])("near miss: a column with %s is a catalog-only change", (_label, column) => {
-    const r = reviewChangeRequest(add(column), snap(), scope("public.orders"));
+    const r = reviewChangeRequest(add(column), snap(), scope("public.orders", "public.shipments"));
     expect(fired(r, "L-3", DENY)).toEqual([]);
   });
 });

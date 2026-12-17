@@ -121,11 +121,11 @@ const setNotNullProven = forKinds(["ddl.set_not_null"], (ctx) => {
   });
 });
 
-// X-1: these actions must run outside a transaction block. Postgres refuses a
-// concurrent index build or VACUUM inside one (a multi-statement step is an
-// implicit block), and a config step or reload takes effect at once, outside
-// the transaction's rollback.
-const outsideTxnBlock = forKinds(["idx.create_concurrent", "idx.drop_concurrent", "cfg.set_reload", "cfg.set_restart", "maint.vacuum_analyze", "node.reload"], (ctx) =>
+// X-1: these actions must run outside a transaction block, where Postgres
+// refuses them (a multi-statement step is an implicit block): a concurrent
+// index build or drop, VACUUM, and a config step (ALTER SYSTEM). A reload,
+// pg_reload_conf(), runs inside one, so X-1 does not apply to it.
+const outsideTxnBlock = forKinds(["idx.create_concurrent", "idx.drop_concurrent", "cfg.set_reload", "cfg.set_restart", "maint.vacuum_analyze"], (ctx) =>
   ctx.actions.filter((a) => a.txn.block !== "none").map((a) => ({
     step: a.step,
     reason: a.txn.block === "explicit"
